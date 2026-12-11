@@ -62,31 +62,6 @@ sudo apt install python3 python3-gi python3-gi-cairo gir1.2-gtk-3.0 gir1.2-gstre
 В других дистрибутивах установите Python 3, PyGObject с поддержкой Cairo, GTK 3, GStreamer с аудиоплагинами и FFmpeg через системный менеджер пакетов.
 
 </details>
-
-## Windows (через WSL 2)
-
-На Windows Aurelin запускается внутри Ubuntu в **WSL 2**. Для оконного режима нужен **WSLg** на Windows 11 или Windows 10 со сборкой **19044** или новее. [Требования Microsoft к графическим приложениям WSL](https://learn.microsoft.com/windows/wsl/tutorials/gui-apps)
-
-1. Откройте **PowerShell от имени администратора** и установите Ubuntu:
-
-   ```powershell
-   wsl --install -d Ubuntu
-   ```
-
-   После перезагрузки, если её запросит Windows, откройте Ubuntu и создайте учётную запись Linux. Если Ubuntu уже установлена, выполните `wsl --update` в PowerShell и убедитесь через `wsl --list --verbose`, что у неё версия **2**. Если указана версия 1, выполните `wsl --set-version Ubuntu 2`.
-
-2. В терминале **Ubuntu**, который запускается через WSL, выполните команды из раздела [Linux](#linux-ubuntu-и-debian).
-
-3. В том же терминале запустите один из режимов. Диск `C:` доступен в Ubuntu по пути `/mnt/c`. Замените `YOUR_NAME` именем своей папки пользователя Windows.
-
-   ```bash
-   aurelin --gui
-   aurelin --tui
-   aurelin --gui "/mnt/c/Users/YOUR_NAME/Music"
-   ```
-
-Если окно не открывается, обновите WSL командой `wsl --update` и перезапустите его через `wsl --shutdown` в PowerShell, затем снова откройте Ubuntu. Терминальный режим работает без WSLg для отображения интерфейса. Для звука в WSL нужен настроенный аудиовыход, который обычно предоставляет WSLg.
-
 ## Первый запуск
 
 1. Нажмите **Файлы** или **Добавить папку**. Aurelin сканирует папки вместе с вложенными каталогами.
