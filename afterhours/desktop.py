@@ -125,7 +125,6 @@ class Window(Gtk.ApplicationWindow):
         name = box(True, 2)
         name.set_valign(Gtk.Align.CENTER)
         name.pack_start(label("Aurelin", "brand-name"), False, False, 0)
-        name.pack_start(label("Музыкальный плеер", "brand-note"), False, False, 0)
         brand.pack_start(name, True, True, 0)
         panel.pack_start(brand, False, False, 0)
 
