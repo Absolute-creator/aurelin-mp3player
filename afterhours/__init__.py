@@ -1,1 +1,1 @@
-"""After Hours music player."""
+"""Aurelin music player."""

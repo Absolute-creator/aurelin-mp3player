@@ -1,9 +1,13 @@
 """Palettes for the desktop and terminal."""
 
+from dataclasses import dataclass
+from pathlib import Path
 import re
 
+GOLD = "Ночное золото"
 NIGHT = "Ночная"
 BUILTINS = {
+    GOLD: ("#13100e", "#fff3dc", "#f7cd79", "#ba793d"),
     NIGHT: ("#0b0c14", "#f3f0fb", "#bdffd9", "#c4abff"),
     "GTA VI · Vice Sunset": ("#240f32", "#fff1f7", "#ffae6e", "#ff79bf"),
     "Новогодняя": ("#0b201d", "#fff7e6", "#f7d280", "#fd838b"),
@@ -11,24 +15,44 @@ BUILTINS = {
 COLOR_NAMES = ("Фон", "Текст", "Акцент", "Дополнительный акцент")
 
 
+@dataclass(frozen=True)
+class Effects:
+    background: str = ""
+    blurred: str = ""
+    blur: int = 0
+    glass: int = 44
+
+    @property
+    def image(self):
+        for path in (self.blurred if self.blur else "", self.background):
+            if path and Path(path).is_file():
+                return Path(path)
+        return None
+
+
+def effects_for(library, name):
+    stored = library.theme_effects(name)
+    return Effects(*stored) if stored else Effects()
+
+
 def available(library):
     return BUILTINS | library.themes()
 
 
 def selection(library):
-    name = library.setting("theme", NIGHT)
+    name = library.setting("theme", GOLD)
     colors = available(library).get(name)
-    return (name, colors) if colors else (NIGHT, BUILTINS[NIGHT])
+    return (name, colors) if colors else (GOLD, BUILTINS[GOLD])
 
 
-def save(library, name, colors):
+def save(library, name, colors, effects=None):
     name = name.strip()
     if not name or len(name) > 40 or name.casefold() in {item.casefold() for item in BUILTINS}:
         raise ValueError("Введите новое название темы длиной до 40 символов.")
     if len(colors) != len(COLOR_NAMES) or any(not re.fullmatch(r"#[0-9a-fA-F]{6}", color) for color in colors):
         raise ValueError("Укажите четыре цвета в формате #RRGGBB.")
-    library.save_theme(name, [color.lower() for color in colors])
-    library.save_setting("theme", name)
+    options = (effects.background, effects.blurred, effects.blur, effects.glass) if effects else None
+    library.save_theme(name, [color.lower() for color in colors], options)
 
 
 def rgb(color):
@@ -48,7 +72,7 @@ def contrasting(color):
     return "#ffffff" if luminance < .179 else "#000000"
 
 
-def css(colors):
+def css(colors, effects=Effects()):
     background, text, accent, tint = colors
     values = {
         "ink": background, "text": text, "mint": accent, "tint": tint,
@@ -57,5 +81,20 @@ def css(colors):
         "muted": mix(background, text, .68), "selected": mix(background, tint, .15),
         "hover": mix(background, tint, .10), "accent_ink": contrasting(accent),
         "accent_hover": mix(accent, text, .25),
+        "wallpaper_light": mix(background, tint, .27), "wallpaper_dark": mix(background, tint, .05),
     }
-    return "\n".join(f"@define-color {key} {value};" for key, value in values.items())
+    opacity = 1 - max(0, min(100, effects.glass)) * .007
+    values |= {
+        "glass_surface": f"alpha(@surface, {opacity:.3f})",
+        "glass_sidebar": f"alpha(@sidebar, {min(1, opacity + .09):.3f})",
+        "glass_bar": f"alpha(@ink, {min(1, opacity + .17):.3f})",
+    }
+    declarations = "\n".join(f"@define-color {key} {value};" for key, value in values.items())
+    image = effects.image
+    if image:
+        wallpaper = (f'linear-gradient(alpha(@ink, 0.18), alpha(@ink, 0.18)), '
+                     f'url("{image.as_uri()}")')
+    else:
+        wallpaper = "linear-gradient(145deg, @wallpaper_dark 0%, @wallpaper_light 52%, @ink 100%)"
+    declarations += f"\nwindow.app {{ background-image: {wallpaper}; }}"
+    return declarations

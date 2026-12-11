@@ -1,12 +1,12 @@
 [Desktop Entry]
 Type=Application
-Name=After Hours
+Name=Aurelin
 GenericName=Music Player
 GenericName[ru]=Музыкальный плеер
 Comment=Play your local music collection
 Comment[ru]=Воспроизведение локальной музыки
-Exec=after-hours --gui %F
-Icon=io.github.festw099.AfterHours
+Exec=aurelin --gui %F
+Icon=io.github.festw099.Aurelin
 Terminal=false
 Categories=AudioVideo;Audio;Player;
 MimeType=audio/mpeg;audio/flac;audio/ogg;audio/opus;audio/wav;audio/x-wav;audio/mp4;audio/aac;

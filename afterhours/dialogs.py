@@ -1,6 +1,7 @@
 """Desktop tools for playlists, artwork, themes and listening history."""
 
-from .artwork import import_cover
+from .artwork import blur_background, import_cover, import_image
+from .library import DEFAULT_PLAYLIST_ICON, PLAYLIST_ICONS
 from .desktop_widgets import box, button, label
 from .listening import elapsed_label, summary
 from . import themes
@@ -52,10 +53,26 @@ def confirm_form(modal, body, save):
 
 def name_playlist(window, playlist=None):
     names = window.library.playlists()
-    modal, body = dialog(window, "Новый плейлист" if playlist is None else "Переименовать плейлист")
+    modal, body = dialog(window, "Новый плейлист" if playlist is None else "Настроить плейлист")
     name = field(body, "Название", names.get(playlist, ""))
+    model = Gtk.ListStore(str, str)
+    picker = Gtk.ComboBox(model=model, id_column=0)
+    icon_renderer = Gtk.CellRendererPixbuf()
+    caption = Gtk.CellRendererText()
+    picker.pack_start(icon_renderer, False)
+    picker.add_attribute(icon_renderer, "icon-name", 0)
+    picker.pack_start(caption, True)
+    picker.add_attribute(caption, "text", 1)
+    for icon, title in PLAYLIST_ICONS.items():
+        model.append((icon, title))
+    picker.set_active_id(window.library.playlist_icons().get(playlist, DEFAULT_PLAYLIST_ICON))
+    picker.get_accessible().set_name("Иконка плейлиста")
+    body.pack_start(label("Иконка", "dialog-note"), False, False, 0)
+    body.pack_start(picker, False, False, 0)
     name.grab_focus()
-    return confirm_form(modal, body, lambda: window.library.save_playlist(name.get_text(), playlist))
+    return confirm_form(modal, body, lambda: window.library.save_playlist(
+        name.get_text(), playlist, picker.get_active_id()
+    ))
 
 
 def confirm_delete(window, name):
@@ -94,6 +111,18 @@ def choose_playlist(window, track):
     return None
 
 
+def image_picker(parent, title):
+    picker = Gtk.FileChooserNative.new(title, parent, Gtk.FileChooserAction.OPEN, "Выбрать", "Отмена")
+    images = Gtk.FileFilter()
+    images.set_name("Изображения")
+    images.add_pixbuf_formats()
+    picker.add_filter(images)
+    response = picker.run()
+    filename = picker.get_filename() if response == Gtk.ResponseType.ACCEPT else None
+    picker.destroy()
+    return filename
+
+
 def edit_track(window, track):
     modal, body = dialog(window, "Редактировать трек")
     title = field(body, "Название", track.title, "Исходное название")
@@ -102,16 +131,10 @@ def edit_track(window, track):
 
     def choose_cover():
         nonlocal cover_path
-        picker = Gtk.FileChooserNative.new("Выберите обложку", modal, Gtk.FileChooserAction.OPEN,
-                                          "Выбрать", "Отмена")
-        images = Gtk.FileFilter()
-        images.set_name("Изображения")
-        images.add_pixbuf_formats()
-        picker.add_filter(images)
-        if picker.run() == Gtk.ResponseType.ACCEPT:
-            cover_path = picker.get_filename()
+        filename = image_picker(modal, "Выберите обложку")
+        if filename:
+            cover_path = filename
             photo_label.set_text(cover_path.rsplit("/", 1)[-1])
-        picker.destroy()
 
     def reset_cover():
         nonlocal cover_path
@@ -132,6 +155,25 @@ def edit_track(window, track):
     return confirm_form(modal, body, save)
 
 
+def show_settings(window):
+    modal, body = dialog(window, "Настройки", 450, save=False)
+    for caption, setting, default, apply in (
+        ("Мини-плеер поверх окон", "mini_player", "on", window.apply_mini_player),
+        ("Анимации воспроизведения и переходов", "motion", "on", window.apply_motion),
+    ):
+        toggle = Gtk.CheckButton(label=caption, active=window.library.setting(setting, default) == "on")
+
+        def changed(widget, key=setting, refresh=apply):
+            window.library.save_setting(key, "on" if widget.get_active() else "off")
+            refresh()
+
+        toggle.connect("toggled", changed)
+        body.pack_start(toggle, False, False, 0)
+    modal.show_all()
+    modal.run()
+    modal.destroy()
+
+
 def choose_theme(window):
     modal, body = dialog(window, "Темы оформления", 470, save=False)
     modal.add_button("Своя тема", Gtk.ResponseType.APPLY)
@@ -147,15 +189,6 @@ def choose_theme(window):
 
     choices.connect("changed", apply)
     body.pack_start(choices, False, False, 0)
-    motion = Gtk.CheckButton(label="Анимации воспроизведения и переходов",
-                             active=window.library.setting("motion", "on") == "on")
-
-    def toggle_motion(widget):
-        window.library.save_setting("motion", "on" if widget.get_active() else "off")
-        window.apply_motion()
-
-    motion.connect("toggled", toggle_motion)
-    body.pack_start(motion, False, False, 0)
     modal.show_all()
     response = modal.run()
     modal.destroy()
@@ -180,13 +213,58 @@ def custom_theme(window):
         line.pack_end(picker, False, False, 0)
         body.pack_start(line, False, False, 0)
 
+    options = themes.effects_for(window.library, current)
+    filename = options.background
+    backdrop = label("Фоновое изображение выбрано" if filename else "Фон из цветов темы", "dialog-note")
+
+    def choose_background():
+        nonlocal filename
+        selected = image_picker(modal, "Выберите фоновое изображение")
+        if selected:
+            filename = selected
+            backdrop.set_text(filename.rsplit("/", 1)[-1])
+
+    def clear_background():
+        nonlocal filename
+        filename = ""
+        backdrop.set_text("Фон из цветов темы")
+
+    body.pack_start(backdrop, False, False, 0)
+    background_actions = box(spacing=8)
+    background_actions.pack_start(button("Выбрать изображение", choose_background), False, False, 0)
+    background_actions.pack_start(button("Сбросить фон", clear_background), False, False, 0)
+    body.pack_start(background_actions, False, False, 0)
+
+    def slider(title, current, maximum, unit):
+        scale = Gtk.Scale.new_with_range(Gtk.Orientation.HORIZONTAL, 0, maximum, 1)
+        scale.set_value(current)
+        scale.set_value_pos(Gtk.PositionType.RIGHT)
+        scale.connect("format-value", lambda _, value: f"{value:.0f}{unit}")
+        scale.get_accessible().set_name(title)
+        line = box(spacing=10)
+        caption = label(title)
+        caption.set_size_request(148, -1)
+        line.pack_start(caption, False, False, 0)
+        line.pack_start(scale, True, True, 0)
+        body.pack_start(line, False, False, 0)
+        return scale
+
+    blur = slider("Размытие фона", options.blur, 30, " px")
+    glass = slider("Стеклянность", options.glass, 100, "%")
+
     def save():
         colors = []
         for picker in inputs:
             color = picker.get_rgba()
             colors.append("#" + "".join(f"{round(channel*255):02x}"
                                         for channel in (color.red, color.green, color.blue)))
-        themes.save(window.library, name.get_text(), colors)
+        background = filename
+        if filename and filename != options.background:
+            background = import_image(window.library.location / "backgrounds", filename, 1600)
+        amount = round(blur.get_value())
+        blurred = blur_background(background, amount)
+        effects = themes.Effects(background, blurred, amount, round(glass.get_value()))
+        themes.save(window.library, name.get_text(), colors, effects)
         window.apply_theme()
 
     confirm_form(modal, body, save)

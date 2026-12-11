@@ -7,7 +7,7 @@ from .listening import Listening
 
 
 def main():
-    parser = argparse.ArgumentParser(prog="after-hours", description="After Hours — локальный музыкальный плеер.")
+    parser = argparse.ArgumentParser(prog="aurelin", description="Aurelin — локальный музыкальный плеер.")
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--gui", action="store_true", help="оконный интерфейс GTK")
     mode.add_argument("--tui", action="store_true", help="терминальный интерфейс")
@@ -38,7 +38,7 @@ def main():
                 library.save_setting("volume", player.volume)
             player.close()
     except (ImportError, ValueError, RuntimeError) as error:
-        print(f"After Hours: {error}", file=sys.stderr)
+        print(f"Aurelin: {error}", file=sys.stderr)
         return 1
     finally:
         library.close()

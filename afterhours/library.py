@@ -11,14 +11,17 @@ import subprocess
 ASSETS = Path(__file__).resolve().parent / "assets"
 FORMATS = {".aac", ".aiff", ".alac", ".flac", ".m4a", ".mp3", ".oga", ".ogg", ".opus", ".wav", ".wma"}
 
-DEMO = (
-    ("01-blue-hour.ogg", "Blue Hour", "Velvet Circuit"),
-    ("02-neon-coast.ogg", "Neon Coast", "Paper Satellites"),
-    ("03-soft-static.ogg", "Soft Static", "Velvet Circuit"),
-    ("04-mile-marker.ogg", "Mile Marker", "Noctilux"),
-    ("05-quiet-orbit.ogg", "Quiet Orbit", "Paper Satellites"),
-    ("06-first-light.ogg", "First Light", "Noctilux"),
-)
+PLAYLIST_ICONS = {
+    "audio-x-generic-symbolic": "Нота",
+    "starred-symbolic": "Звезда",
+    "weather-clear-night-symbolic": "Луна",
+    "weather-clear-symbolic": "Солнце",
+    "emblem-favorite-symbolic": "Сердце",
+    "media-optical-symbolic": "Пластинка",
+    "emblem-photos-symbolic": "Пейзаж",
+    "folder-music-symbolic": "Папка",
+}
+DEFAULT_PLAYLIST_ICON = next(iter(PLAYLIST_ICONS))
 
 
 @dataclass(frozen=True)
@@ -28,12 +31,11 @@ class Track:
     artist: str
     album: str
     duration: float
-    demo: int = 0
     cover: str = ""
 
     @property
     def key(self):
-        return f"demo:{self.demo}" if self.demo else self.path
+        return self.path
 
     @property
     def uri(self):
@@ -115,6 +117,10 @@ class Library:
                 CREATE TABLE IF NOT EXISTS playlists (
                     id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL UNIQUE
                 );
+                CREATE TABLE IF NOT EXISTS playlist_icons (
+                    playlist INTEGER PRIMARY KEY REFERENCES playlists(id) ON DELETE CASCADE,
+                    icon TEXT NOT NULL
+                );
                 CREATE TABLE IF NOT EXISTS playlist_tracks (
                     playlist INTEGER REFERENCES playlists(id) ON DELETE CASCADE,
                     track TEXT NOT NULL,
@@ -126,6 +132,11 @@ class Library:
                 CREATE TABLE IF NOT EXISTS themes (
                     name TEXT PRIMARY KEY, palette TEXT NOT NULL
                 );
+                CREATE TABLE IF NOT EXISTS theme_effects (
+                    name TEXT PRIMARY KEY REFERENCES themes(name) ON DELETE CASCADE,
+                    background TEXT NOT NULL, blurred TEXT NOT NULL,
+                    blur INTEGER NOT NULL, glass INTEGER NOT NULL
+                );
                 CREATE TABLE IF NOT EXISTS listening (
                     hour INTEGER NOT NULL, track TEXT NOT NULL,
                     seconds REAL NOT NULL, plays INTEGER NOT NULL,
@@ -134,14 +145,9 @@ class Library:
             """)
 
     def all(self):
-        demos = [
-            Track(str(ASSETS / "demo" / name), title, artist, "After Hours", 32, index)
-            for index, (name, title, artist) in enumerate(DEMO, start=1)
-            if (ASSETS / "demo" / name).is_file()
-        ]
         tracks = [Track(*record) for record in self.db.execute(
             "SELECT path, title, artist, album, duration FROM tracks ORDER BY rowid DESC"
-        )] + demos
+        )]
         edits = {key: (title, cover) for key, title, cover in self.db.execute(
             "SELECT track, title, cover FROM track_edits"
         )}
@@ -156,15 +162,21 @@ class Library:
     def playlists(self):
         return dict(self.db.execute("SELECT id, name FROM playlists ORDER BY id"))
 
-    def save_playlist(self, name, playlist=None):
+    def playlist_icons(self):
+        return dict(self.db.execute("SELECT playlist, icon FROM playlist_icons"))
+
+    def save_playlist(self, name, playlist=None, icon=None):
         name = name.strip()
         if not name or len(name) > 60:
             raise ValueError("Введите название длиной от 1 до 60 символов.")
         try:
             with self.db:
                 if playlist is None:
-                    return self.db.execute("INSERT INTO playlists(name) VALUES (?)", (name,)).lastrowid
-                self.db.execute("UPDATE playlists SET name = ? WHERE id = ?", (name, playlist))
+                    playlist = self.db.execute("INSERT INTO playlists(name) VALUES (?)", (name,)).lastrowid
+                else:
+                    self.db.execute("UPDATE playlists SET name = ? WHERE id = ?", (name, playlist))
+                if icon in PLAYLIST_ICONS:
+                    self.db.execute("INSERT OR REPLACE INTO playlist_icons VALUES (?, ?)", (playlist, icon))
         except sqlite3.IntegrityError as error:
             raise ValueError("Плейлист с таким названием уже есть.") from error
         return playlist
@@ -201,9 +213,20 @@ class Library:
             "SELECT name, palette FROM themes ORDER BY name"
         )}
 
-    def save_theme(self, name, colors):
+    def theme_effects(self, name):
+        return self.db.execute(
+            "SELECT background, blurred, blur, glass FROM theme_effects WHERE name = ?", (name,)
+        ).fetchone()
+
+    def save_theme(self, name, colors, effects=None):
         with self.db:
-            self.db.execute("INSERT OR REPLACE INTO themes VALUES (?, ?)", (name, json.dumps(colors)))
+            self.db.execute(
+                "INSERT INTO themes VALUES (?, ?) ON CONFLICT(name) DO UPDATE SET palette = excluded.palette",
+                (name, json.dumps(colors)),
+            )
+            if effects is not None:
+                self.db.execute("INSERT OR REPLACE INTO theme_effects VALUES (?, ?, ?, ?, ?)", (name, *effects))
+            self.db.execute("INSERT OR REPLACE INTO settings VALUES ('theme', ?)", (name,))
 
     def add_listening(self, entries):
         with self.db:
@@ -215,7 +238,8 @@ class Library:
 
     def listening(self, period_start):
         return self.db.execute(
-            "SELECT hour, track, seconds, plays FROM listening WHERE hour >= ? ORDER BY hour",
+            "SELECT hour, track, seconds, plays FROM listening "
+            "WHERE hour >= ? AND track NOT LIKE 'demo:%' ORDER BY hour",
             (period_start,),
         )
 
@@ -252,6 +276,5 @@ def filtered(tracks, favorites, view, query=""):
     return [
         track for track in tracks
         if (view != "favorites" or track.path in favorites)
-        and (view != "demo" or track.demo)
         and all(word in f"{track.title} {track.artist} {track.album}".casefold() for word in words)
     ]

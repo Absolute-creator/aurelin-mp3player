@@ -6,6 +6,7 @@ import locale
 import os
 import unicodedata
 
+from . import themes
 from .library import clock, filtered, scan
 
 
@@ -37,17 +38,28 @@ def paint(screen, y, x, text, style=0, limit=None):
     screen.addstr(y, x, fit(text, min(width, limit) if limit is not None else width), style)
 
 
-def palette():
+def terminal_color(color):
+    levels = (0, 95, 135, 175, 215, 255)
+    red, green, blue = (min(range(6), key=lambda index: abs(component - levels[index]))
+                        for component in themes.rgb(color))
+    return 16 + 36 * red + 6 * green + blue
+
+
+def palette(colors):
     if not curses.has_colors():
         return (curses.A_BOLD, curses.A_DIM, curses.A_BOLD, curses.A_REVERSE, curses.A_BOLD)
     curses.start_color()
     curses.use_default_colors()
     if curses.COLORS >= 256:
-        colors = ((183, -1), (250, -1), (157, -1), (231, 60), (216, -1))
+        background, text, accent, tint = colors
+        text_color, accent_color, tint_color = map(terminal_color, (text, accent, tint))
+        selection = terminal_color(themes.mix(background, tint, .5))
+        pairs = ((tint_color, -1), (text_color, -1), (accent_color, -1),
+                 (text_color, selection), (accent_color, -1))
     else:
-        colors = ((curses.COLOR_MAGENTA, -1), (curses.COLOR_WHITE, -1), (curses.COLOR_GREEN, -1),
-                  (curses.COLOR_WHITE, curses.COLOR_BLUE), (curses.COLOR_YELLOW, -1))
-    for index, (foreground, background) in enumerate(colors, 1):
+        pairs = ((curses.COLOR_YELLOW, -1), (curses.COLOR_WHITE, -1), (curses.COLOR_GREEN, -1),
+                 (curses.COLOR_WHITE, curses.COLOR_BLUE), (curses.COLOR_YELLOW, -1))
+    for index, (foreground, background) in enumerate(pairs, 1):
         curses.init_pair(index, foreground, background)
     return tuple(curses.color_pair(index) for index in range(1, 6))
 
@@ -68,7 +80,19 @@ class Terminal:
         self.buffer = ""
         self.job = None
         self.executor = ThreadPoolExecutor(max_workers=1)
-        self.violet, self.muted, self.mint, self.selection, self.warning = palette()
+        self.apply_theme()
+
+    def apply_theme(self):
+        _, colors = themes.selection(self.library)
+        self.violet, self.muted, self.mint, self.selection, self.warning = palette(colors)
+
+    def next_theme(self):
+        names = list(themes.available(self.library))
+        current, _ = themes.selection(self.library)
+        selected = names[(names.index(current) + 1) % len(names)]
+        self.library.save_setting("theme", selected)
+        self.apply_theme()
+        self.status = f"Тема · {selected}"
 
     def loop(self):
         try:
@@ -104,12 +128,12 @@ class Terminal:
         rows, cols = s.getmaxyx()
         s.erase()
         if rows < 14 or cols < 39:
-            paint(s, 1, 1, "After Hours · увеличьте окно", self.violet)
+            paint(s, 1, 1, "Aurelin · увеличьте окно", self.violet)
             s.refresh()
             return
 
-        paint(s, 1, 2, "▂ ▄ ▇ ▃   A F T E R   H O U R S", self.violet | curses.A_BOLD)
-        views = (("all", "1 Все треки"), ("favorites", "2 Избранное"), ("demo", "3 Демо-микс"))
+        paint(s, 1, 2, "▂ ▄ ▇ ▃   A U R E L I N", self.violet | curses.A_BOLD)
+        views = (("all", "1 Все треки"), ("favorites", "2 Избранное"))
         x = 2
         for key, name in views:
             paint(s, 3, x, name, self.mint | curses.A_BOLD if key == self.view else self.muted)
@@ -171,7 +195,7 @@ class Terminal:
             paint(s, rows - 3, 2, p.error or self.status, self.warning)
         paint(s, rows - 2, 2, "↑↓ выбор · Enter играть · Space пауза · ←→ перемотать · n/p трек · +/- звук",
               self.muted)
-        paint(s, rows - 1, 2, "/ поиск · a импорт · f избранное · s микс · r повтор · q выход", self.muted)
+        paint(s, rows - 1, 2, "/ поиск · a импорт · f избранное · s микс · r повтор · t тема · q выход", self.muted)
         s.refresh()
 
     def edit(self, key):
@@ -232,6 +256,8 @@ class Terminal:
             p.set_volume(p.volume + .05)
         elif key == "-":
             p.set_volume(p.volume - .05)
+        elif key == "t":
+            self.next_theme()
         elif key == "s":
             p.toggle_shuffle()
         elif key == "r":
@@ -239,8 +265,8 @@ class Terminal:
         elif key == "f" and self.visible:
             self.library.toggle_favorite(self.visible[self.selected].path)
             self.likes = self.library.favorites()
-        elif key in ("1", "2", "3"):
-            self.view = {"1": "all", "2": "favorites", "3": "demo"}[key]
+        elif key in ("1", "2"):
+            self.view = {"1": "all", "2": "favorites"}[key]
             self.selected = self.offset = 0
             self.query = ""
         elif key == "/":

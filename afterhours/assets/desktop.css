@@ -1,5 +1,8 @@
 window.app {
-    background: @ink;
+    background-color: @ink;
+    background-repeat: no-repeat;
+    background-size: cover;
+    background-position: center;
     color: @text;
     font-family: "Inter", "DejaVu Sans", sans-serif;
     font-size: 13px;
@@ -24,7 +27,7 @@ headerbar button:hover { color: @text; background: @hover; }
 .window-title { color: @muted; font-size: 11px; font-weight: 700; }
 
 .sidebar {
-    background: @sidebar;
+    background: @glass_sidebar;
     border-right: 1px solid @line;
     padding: 24px 12px 18px;
 }
@@ -68,7 +71,7 @@ button.folder {
 }
 button.folder:hover, button.secondary:hover { background: @hover; }
 
-.main { background: @surface; }
+.main { background: @glass_surface; }
 .toolbar { padding: 16px 21px 14px; }
 .page-title, .section-title { font-size: 16px; font-weight: 800; }
 entry.search {
@@ -87,30 +90,6 @@ entry.search image, entry.search placeholder { color: @muted; }
 button.secondary { background: @panel; border-color: @line; font-size: 12px; }
 .main-content { padding: 0 21px 18px; }
 
-.hero {
-    border-radius: 15px;
-    border: 1px solid @line;
-    background-color: @panel;
-    background-image: linear-gradient(90deg, rgba(10, 10, 29, 0.92), rgba(17, 15, 38, 0.72) 30%, alpha(@tint, 0.19) 90%),
-                      url("night-drive.jpg");
-    background-size: cover;
-    background-position: center center;
-}
-.hero-copy { padding: 10px 24px; }
-.eyebrow {
-    font-size: 10px;
-    font-weight: 800;
-    letter-spacing: 1.7px;
-    color: #e9d8ff;
-}
-.hero-title {
-    font-size: 49px;
-    font-weight: 900;
-    letter-spacing: -2px;
-    color: #faf8ff;
-}
-.hero-note { color: #dfdaee; font-size: 12px; }
-.hero-actions { margin-top: 9px; }
 button.accent, button.play {
     background: @mint;
     color: @accent_ink;
@@ -150,7 +129,7 @@ button.favorite.active { color: @tint; }
 button.icon-button.active { color: @mint; }
 button.favorite:hover, button.icon-button:hover { color: @text; }
 
-.details-scroll { background: @sidebar; border-left: 1px solid @line; }
+.details-scroll { background: @glass_sidebar; border-left: 1px solid @line; }
 .details { padding: 18px 17px; }
 .artwork { margin-top: 14px; margin-bottom: 11px; }
 .artwork .cover { border-radius: 10px; }
@@ -161,12 +140,6 @@ button.favorite:hover, button.icon-button:hover { color: @text; }
     background-size: cover;
     background-position: center;
 }
-.cover-1 { background-color: #39325e; background-image: url("cover-1.jpg"); }
-.cover-2 { background-color: #215151; background-image: url("cover-2.jpg"); }
-.cover-3 { background-color: #542f4c; background-image: url("cover-3.jpg"); }
-.cover-4 { background-color: #2a355b; background-image: url("cover-4.jpg"); }
-.cover-5 { background-color: #234454; background-image: url("cover-5.jpg"); }
-.cover-6 { background-color: #624345; background-image: url("cover-6.jpg"); }
 .now-title { font-size: 19px; font-weight: 800; margin-bottom: 3px; }
 .details separator { background: @line; margin: 17px 0 15px; }
 .queue-list { margin-top: 11px; }
@@ -174,7 +147,7 @@ button.favorite:hover, button.icon-button:hover { color: @text; }
 .queue-title { font-size: 11px; font-weight: 800; }
 
 .transport {
-    background: @ink;
+    background: @glass_bar;
     border-top: 1px solid @line;
     padding: 10px 17px 8px;
 }
@@ -224,3 +197,30 @@ button, list.tracks row, entry { transition: background-color 160ms ease-out, bo
 .dialog-shell .stat-value { color: @mint; font-size: 21px; font-weight: 800; }
 .dialog-shell levelbar block.filled { background: @mint; border: 0; }
 .dialog-shell levelbar block.empty { background: @selected; border: 0; }
+
+.welcome {
+    min-height: 340px;
+    margin: 14px 0;
+    padding: 28px;
+    border-radius: 20px;
+    border: 1px solid @line;
+    background-image: radial-gradient(ellipse at center, alpha(@tint, 0.20), transparent 68%),
+                      linear-gradient(140deg, alpha(@panel, 0.83), alpha(@ink, 0.46));
+}
+.welcome-title { font-size: 30px; font-weight: 800; }
+.welcome-note { color: @muted; font-size: 12px; }
+window.mini-player { background: transparent; color: @text; }
+.mini-card {
+    padding: 10px 12px 9px;
+    border: 1px solid @line;
+    border-radius: 14px;
+    background-image: linear-gradient(120deg, @selected, @panel 72%, @ink);
+}
+.mini-title { font-weight: 800; font-size: 13px; }
+.mini-card button.icon-button { min-width: 24px; min-height: 26px; }
+.mini-wave levelbar trough { background: transparent; border: 0; box-shadow: none; padding: 0; }
+.mini-wave levelbar block { min-width: 3px; border: 0; border-radius: 3px; box-shadow: none; }
+.mini-wave levelbar block.filled { background-image: linear-gradient(to top, @tint, @mint); }
+.mini-wave levelbar block.empty { background: alpha(@mint, 0.13); }
+.mini-card progressbar trough { min-height: 3px; border: 0; background: @line; }
+.mini-card progressbar progress { min-height: 3px; border: 0; background: @mint; }

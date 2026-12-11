@@ -11,7 +11,7 @@ from gi.repository import Gst
 class Player:
     def __init__(self, track=None, volume=0.75, audio_sink=None, listening=None):
         Gst.init(None)
-        self.pipeline = Gst.ElementFactory.make("playbin", "afterhours-player")
+        self.pipeline = Gst.ElementFactory.make("playbin", "aurelin-player")
         if self.pipeline is None:
             raise RuntimeError("Установите gstreamer1.0-plugins-base.")
         self.pipeline.set_property("flags", 2)  # Audio only, including for files with cover art.
@@ -36,7 +36,16 @@ class Player:
         self.revision = 0
         self.session = 0
         self.listening = listening
+        self.spectrum = ()
         self.set_volume(volume)
+
+    def enable_spectrum(self):
+        meter = Gst.ElementFactory.make("spectrum")
+        if meter is not None:
+            meter.set_property("bands", 18)
+            meter.set_property("interval", 65 * Gst.MSECOND)
+            meter.set_property("threshold", -75)
+            self.pipeline.set_property("audio-filter", meter)
 
     @property
     def upcoming(self):
@@ -70,6 +79,7 @@ class Player:
         self._sample_listening()
         self.pipeline.set_state(Gst.State.NULL)
         self.loaded = self.playing = False
+        self.spectrum = ()
         self._sample_listening()
 
     def _start(self, track):
@@ -172,7 +182,19 @@ class Player:
         self.pipeline.set_property("volume", self.volume)
 
     def poll(self):
-        message = self.bus.pop_filtered(Gst.MessageType.ERROR | Gst.MessageType.EOS)
+        mask = Gst.MessageType.ERROR | Gst.MessageType.EOS | Gst.MessageType.ELEMENT
+        message = self.bus.pop_filtered(mask)
+        while message is not None and message.type == Gst.MessageType.ELEMENT:
+            info = message.get_structure()
+            if info is not None and info.get_name() == "spectrum" and self.playing:
+                # GstValueList is not directly marshalled by PyGObject.
+                found, values = info.get_list("magnitude")
+                if found:
+                    self.spectrum = tuple(
+                        max(0., min(1., (values.get_nth(index) + 73) / 58))
+                        for index in range(values.n_values)
+                    )
+            message = self.bus.pop_filtered(mask)
         if message is None:
             if self._using_dummy_sink():
                 self.error = "GStreamer не нашёл устройство вывода звука."

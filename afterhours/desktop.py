@@ -1,20 +1,27 @@
 """The native GTK desktop interface."""
 
 from concurrent.futures import ThreadPoolExecutor
+import os
+
+# XWayland supports anchoring an always-on-top companion on Ubuntu desktops.
+if os.environ.get("DISPLAY"):
+    os.environ.setdefault("GDK_BACKEND", "x11,wayland")
 
 import gi
 
 gi.require_version("Gtk", "3.0")
 gi.require_version("Gdk", "3.0")
+gi.require_version("GdkPixbuf", "2.0")
 from gi.repository import Gdk, GdkPixbuf, Gio, GLib, Gtk
 
-from . import dialogs
+from . import dialogs, themes
+from .artwork import embedded_cover
 from .desktop_widgets import box, button, label, set_icon
 
-EQUALIZER = ("▂▅▇", "▅▇▃", "▇▃▅", "▃▆▂", "▅▂▆", "▂▇▅")
+from .library import ASSETS, DEFAULT_PLAYLIST_ICON, FORMATS, clock, scan
+from .miniplayer import MiniPlayer
 
-from .library import ASSETS, FORMATS, clock, filtered, scan
-from . import themes
+EQUALIZER = ("▂▅▇", "▅▇▃", "▇▃▅", "▃▆▂", "▅▂▆", "▂▇▅")
 
 
 def active(widget, state):
@@ -22,18 +29,18 @@ def active(widget, state):
     (context.add_class if state else context.remove_class)("active")
 
 
-def cover(track, size):
+def cover(track, size, embedded=""):
     widget = box(style="cover")
-    if track and track.cover:
-        try:
-            photo = GdkPixbuf.Pixbuf.new_from_file_at_scale(track.cover, size, size, True)
-            widget.set_center_widget(Gtk.Image.new_from_pixbuf(photo))
-            return widget
-        except GLib.Error:
-            pass
-    if track and track.demo:
-        widget.get_style_context().add_class(f"cover-{track.demo}")
-    else:
+    if track:
+        for path in (track.cover, embedded):
+            if path:
+                try:
+                    photo = GdkPixbuf.Pixbuf.new_from_file_at_scale(path, size, size, True)
+                    widget.set_center_widget(Gtk.Image.new_from_pixbuf(photo))
+                    break
+                except GLib.Error:
+                    pass
+    if widget.get_center_widget() is None:
         icon = Gtk.Image.new_from_icon_name("audio-x-generic-symbolic", Gtk.IconSize.DIALOG)
         icon.set_pixel_size(max(18, size // 4))
         widget.set_center_widget(icon)
@@ -51,7 +58,7 @@ def scroller(child):
 
 class Window(Gtk.ApplicationWindow):
     def __init__(self, app, library, player, css):
-        super().__init__(application=app, title="After Hours")
+        super().__init__(application=app, title="Aurelin")
         self.set_default_size(1250, 800)
         self.set_icon_from_file(str(ASSETS / "icon.png"))
         self.set_size_request(725, 590)
@@ -70,6 +77,10 @@ class Window(Gtk.ApplicationWindow):
         self.nav = {}
         self.revision = -1
         self.displayed_track = None
+        self.embedded_art = {}
+        self.art_requests = set()
+        self.mini_enabled = library.setting("mini_player", "on") == "on"
+        self.mini_player = None
         self.queue_signature = None
         self.syncing = False
         self.dragging_seek = False
@@ -80,7 +91,7 @@ class Window(Gtk.ApplicationWindow):
         self.get_style_context().add_class("app")
         self.apply_motion()
         header = Gtk.HeaderBar(show_close_button=True)
-        header.set_custom_title(label("After Hours", "window-title", 0.5))
+        header.set_custom_title(label("Aurelin", "window-title", 0.5))
         self.set_titlebar(header)
 
         root = box(True)
@@ -111,7 +122,7 @@ class Window(Gtk.ApplicationWindow):
         brand.pack_start(mark, False, False, 0)
         name = box(True, 2)
         name.set_valign(Gtk.Align.CENTER)
-        name.pack_start(label("After Hours", "brand-name"), False, False, 0)
+        name.pack_start(label("Aurelin", "brand-name"), False, False, 0)
         name.pack_start(label("Музыкальный плеер", "brand-note"), False, False, 0)
         brand.pack_start(name, True, True, 0)
         panel.pack_start(brand, False, False, 0)
@@ -120,7 +131,6 @@ class Window(Gtk.ApplicationWindow):
         for key, title, icon in (
             ("all", "Все треки", "audio-x-generic-symbolic"),
             ("favorites", "Избранное", "starred-symbolic"),
-            ("demo", "Night Drive", "media-optical-symbolic"),
         ):
             item = Gtk.Button()
             item.get_style_context().add_class("nav")
@@ -141,6 +151,7 @@ class Window(Gtk.ApplicationWindow):
         panel.pack_start(scroller(self.playlist_nav), True, True, 0)
         panel.pack_start(button("Статистика", lambda: dialogs.show_statistics(self), "folder"), False, False, 2)
         panel.pack_start(button("Темы оформления", lambda: dialogs.choose_theme(self), "folder"), False, False, 2)
+        panel.pack_start(button("Настройки", lambda: dialogs.show_settings(self), "folder"), False, False, 2)
         add = button("+  Добавить папку", lambda: self.choose_files(True), "folder")
         panel.pack_start(add, False, False, 2)
         return panel
@@ -159,14 +170,13 @@ class Window(Gtk.ApplicationWindow):
         panel.pack_start(toolbar, False, False, 0)
 
         content = box(True, style="main-content")
-        content.pack_start(self.hero(), False, False, 0)
         self.status = label("", "notice")
         self.status.set_no_show_all(True)
         content.pack_start(self.status, False, False, 0)
         self.playlist_actions = box(spacing=7, style="playlist-actions")
         self.playlist_actions.set_no_show_all(True)
         self.playlist_actions.pack_start(button("▶  Слушать", self.play_playlist, "accent"), False, False, 0)
-        self.playlist_actions.pack_start(button("Переименовать", self.rename_playlist, "secondary"), False, False, 0)
+        self.playlist_actions.pack_start(button("Настроить", self.configure_playlist, "secondary"), False, False, 0)
         self.playlist_actions.pack_start(button("Удалить", self.delete_playlist, "secondary"), False, False, 0)
         for child in self.playlist_actions.get_children():
             child.show_all()
@@ -179,6 +189,7 @@ class Window(Gtk.ApplicationWindow):
         self.count = label("", "muted", 1)
         title_line.pack_end(self.count, False, False, 0)
         listing.pack_start(title_line, False, False, 0)
+        self.title_line = title_line
 
         self.table_head = box(spacing=10, style="table-head")
         self.table_head.pack_start(self.column(label("#", align=0.5), 26), False, False, 0)
@@ -193,25 +204,30 @@ class Window(Gtk.ApplicationWindow):
         self.empty = label("", "empty", 0.5)
         self.empty.set_no_show_all(True)
         listing.pack_start(self.empty, False, False, 0)
+        self.welcome = self.empty_library()
+        listing.pack_start(self.welcome, False, False, 0)
         content.pack_start(listing, False, False, 0)
         panel.pack_start(scroller(content), True, True, 0)
         return panel
 
-    def hero(self):
-        self.banner = box(True, style="hero")
-        self.banner.set_no_show_all(True)
-        self.banner.set_size_request(-1, 237)
-        details = box(True, 6, "hero-copy")
-        details.set_valign(Gtk.Align.CENTER)
-        details.pack_start(label("ДЕМО-ПЛЕЙЛИСТ", "eyebrow"), False, False, 0)
-        details.pack_start(label("Night Drive", "hero-title"), False, False, 0)
-        details.pack_start(label("Электронные зарисовки\nдля позднего вечера.", "hero-note"), False, False, 0)
-        actions = box(spacing=8, style="hero-actions")
-        actions.pack_start(button("▶    Слушать микс", self.play_demo, "accent"), False, False, 0)
-        details.pack_start(actions, False, False, 0)
-        self.banner.pack_start(details, True, True, 0)
-        details.show_all()
-        return self.banner
+    def empty_library(self):
+        card = box(True, 12, "welcome")
+        card.set_no_show_all(True)
+        copy = box(True, 9)
+        copy.set_valign(Gtk.Align.CENTER)
+        mark = Gtk.Image.new_from_file(str(ASSETS / "icon.png"))
+        copy.pack_start(mark, False, False, 0)
+        copy.pack_start(label("Ваша музыка", "welcome-title", 0.5), False, False, 0)
+        copy.pack_start(label("Добавьте папку или аудиофайлы, чтобы начать слушать.", "welcome-note", 0.5),
+                        False, False, 0)
+        actions = box(spacing=8)
+        actions.set_halign(Gtk.Align.CENTER)
+        actions.pack_start(button("Добавить папку", lambda: self.choose_files(True), "accent"), False, False, 0)
+        actions.pack_start(button("Выбрать файлы", self.choose_files, "secondary"), False, False, 0)
+        copy.pack_start(actions, False, False, 8)
+        card.pack_start(copy, True, True, 0)
+        copy.show_all()
+        return card
 
     def details(self):
         panel = box(True, 0, "details")
@@ -310,11 +326,10 @@ class Window(Gtk.ApplicationWindow):
         return panel
 
     def apply_theme(self):
-        _, palette = themes.selection(self.library)
-        stylesheet = (ASSETS / "desktop.css").read_text().replace(
-            'url("', f'url("{ASSETS.as_uri()}/'
-        )
-        self.css.load_from_data((themes.css(palette) + "\n" + stylesheet).encode())
+        name, palette = themes.selection(self.library)
+        stylesheet = (ASSETS / "desktop.css").read_text()
+        effect_css = themes.css(palette, themes.effects_for(self.library, name))
+        self.css.load_from_data((effect_css + "\n" + stylesheet).encode())
 
     def apply_motion(self):
         enabled = Gtk.Settings.get_default().get_property("gtk-enable-animations")
@@ -327,10 +342,16 @@ class Window(Gtk.ApplicationWindow):
             self.playlist_nav.remove(item)
         self.nav = {key: control for key, control in self.nav.items() if isinstance(key, str)}
         self.playlists = self.library.playlists()
+        icons = self.library.playlist_icons()
         for key, name in self.playlists.items():
-            nav = button(name, lambda playlist=key: self.select_view(playlist), "nav")
-            nav.get_child().set_ellipsize(3)
-            nav.get_child().set_xalign(0)
+            nav = button("", lambda playlist=key: self.select_view(playlist), "nav")
+            nav.remove(nav.get_child())
+            content = box(spacing=10)
+            icon = Gtk.Image.new_from_icon_name(icons.get(key, DEFAULT_PLAYLIST_ICON), Gtk.IconSize.BUTTON)
+            content.pack_start(icon, False, False, 0)
+            content.pack_start(label(name), True, True, 0)
+            nav.add(content)
+            nav.get_accessible().set_name(name)
             nav.set_tooltip_text(name)
             self.nav[key] = nav
             self.playlist_nav.pack_start(nav, False, False, 0)
@@ -342,7 +363,7 @@ class Window(Gtk.ApplicationWindow):
             self.update_playlist_nav()
             self.select_view(playlist)
 
-    def rename_playlist(self):
+    def configure_playlist(self):
         if dialogs.name_playlist(self, self.view) is not None:
             self.update_playlist_nav()
             self.rebuild()
@@ -403,13 +424,11 @@ class Window(Gtk.ApplicationWindow):
 
     def rebuild(self):
         query = self.search.get_text().strip()
-        names = {"all": "Все треки", "favorites": "Избранное", "demo": "Night Drive"} | self.playlists
+        names = {"all": "Все треки", "favorites": "Избранное"} | self.playlists
         self.page_title.set_text(names.get(self.view, "Все треки"))
         self.playlist_actions.set_visible(isinstance(self.view, int))
         for key, nav in self.nav.items():
             active(nav, key == self.view)
-        self.banner.show_all()
-        self.banner.set_visible(self.view in ("all", "demo") and not query and any(t.demo for t in self.tracks))
         self.visible = self.library.browse(self.tracks, self.likes, self.view, query)
         self.list_title.set_text("Результаты поиска" if query else "Треки")
         self.count.set_text(f"{len(self.visible)} в списке")
@@ -420,7 +439,10 @@ class Window(Gtk.ApplicationWindow):
             "Добавьте треки через меню ⋯ в медиатеке." if isinstance(self.view, int) else
             "Добавьте аудиофайлы или папку с музыкой."
         )
-        self.empty.set_visible(not self.visible)
+        new_library = self.view == "all" and not query and not self.tracks
+        self.welcome.set_visible(new_library)
+        self.title_line.set_visible(not new_library)
+        self.empty.set_visible(not self.visible and not new_library)
         for row in self.track_list.get_children():
             self.track_list.remove(row)
         self.rows = []
@@ -462,12 +484,6 @@ class Window(Gtk.ApplicationWindow):
             self.player.play(row.track, self.visible)
         self.refresh_playback()
 
-    def play_demo(self):
-        tracks = filtered(self.tracks, self.likes, "demo")
-        if tracks:
-            self.player.play(tracks[0], tracks)
-            self.refresh_playback()
-
     def highlight_rows(self):
         for row in self.rows:
             selected = row.track == self.player.current
@@ -476,12 +492,16 @@ class Window(Gtk.ApplicationWindow):
 
     def refresh_playback(self):
         track = self.player.current
-        if track != self.displayed_track or not self.mini_art.get_children():
-            self.displayed_track = track
+        artwork = self.embedded_art.get(track.key, "") if track else ""
+        if self.player.loaded and track and not track.cover:
+            self.request_artwork(track)
+        signature = (track, artwork)
+        if signature != self.displayed_track or not self.mini_art.get_children():
+            self.displayed_track = signature
             for host, size in ((self.artwork, 188), (self.mini_art, 46)):
                 for child in host.get_children():
                     host.remove(child)
-                host.pack_start(cover(track, size), True, True, 0)
+                host.pack_start(cover(track, size, artwork), True, True, 0)
                 host.show_all()
             for title in (self.now_title, self.mini_title):
                 title.set_text(track.title if track else "Выберите трек")
@@ -567,6 +587,39 @@ class Window(Gtk.ApplicationWindow):
         else:
             self.volume.set_value(self.before_mute * 100)
 
+    def request_artwork(self, track):
+        if track.key in self.art_requests or track.key in self.embedded_art:
+            return
+        self.art_requests.add(track.key)
+        task = self.executor.submit(embedded_cover, self.library.location / "embedded-art", track.path)
+        task.add_done_callback(lambda future: GLib.idle_add(self.finish_artwork, track.key, future))
+
+    def finish_artwork(self, key, task):
+        if not self.closed:
+            self.art_requests.discard(key)
+            self.embedded_art[key] = task.result()
+            if self.player.current and self.player.current.key == key:
+                self.refresh_playback()
+        return GLib.SOURCE_REMOVE
+
+    def apply_mini_player(self):
+        self.mini_enabled = self.library.setting("mini_player", "on") == "on"
+        if not self.mini_enabled and self.mini_player:
+            self.mini_player.hide()
+
+    def dismiss_mini_player(self):
+        self.library.save_setting("mini_player", "off")
+        self.apply_mini_player()
+
+    def update_mini_player(self, position, duration):
+        track = self.player.current
+        if self.mini_enabled and self.player.loaded and track:
+            if self.mini_player is None:
+                self.mini_player = MiniPlayer(self, self.player, cover, self.dismiss_mini_player)
+            self.mini_player.update(track, self.embedded_art.get(track.key, ""), position, duration, self.motion)
+        elif self.mini_player:
+            self.mini_player.hide()
+
     def tick(self):
         self.player.poll()
         self.frame = (self.frame + 1) % len(EQUALIZER)
@@ -586,6 +639,7 @@ class Window(Gtk.ApplicationWindow):
             self.elapsed.set_text(clock(position))
             self.syncing = False
         self.duration.set_text(clock(duration))
+        self.update_mini_player(position, duration)
         return GLib.SOURCE_CONTINUE
 
     def set_status(self, message):
@@ -654,15 +708,18 @@ class Window(Gtk.ApplicationWindow):
 
     def destroyed(self, *_):
         self.closed = True
+        if self.mini_player:
+            self.mini_player.destroy()
         GLib.source_remove(self.timeout_id)
         self.executor.shutdown(wait=False, cancel_futures=True)
 
 
 def run(library, player):
     if not Gtk.init_check()[0]:
-        raise RuntimeError("Графическая сессия недоступна. Запустите after-hours --tui в терминале.")
-    GLib.set_application_name("After Hours")
-    app = Gtk.Application(application_id="io.github.festw099.AfterHours", flags=Gio.ApplicationFlags.NON_UNIQUE)
+        raise RuntimeError("Графическая сессия недоступна. Запустите aurelin --tui в терминале.")
+    player.enable_spectrum()
+    GLib.set_application_name("Aurelin")
+    app = Gtk.Application(application_id="io.github.festw099.Aurelin", flags=Gio.ApplicationFlags.NON_UNIQUE)
 
     def activate_window(application):
         window = application.get_active_window()
