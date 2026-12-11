@@ -1,0 +1,208 @@
+@define-color ink #0b0c14;
+@define-color surface #11121d;
+@define-color line #232435;
+@define-color text #f3f0fb;
+@define-color muted #a5a3b8;
+@define-color mint #bdffd9;
+
+window.app {
+    background: @ink;
+    color: @text;
+    font-family: "Inter", "DejaVu Sans", sans-serif;
+    font-size: 13px;
+}
+headerbar {
+    min-height: 34px;
+    padding: 0 10px;
+    background: #10111a;
+    color: @text;
+    border: 0;
+    border-bottom: 1px solid @line;
+    box-shadow: none;
+}
+headerbar button {
+    background: transparent;
+    border: 0;
+    color: @muted;
+    box-shadow: none;
+    text-shadow: none;
+}
+headerbar button:hover { color: @text; background: #292a3c; }
+.window-title { color: @muted; font-size: 11px; font-weight: 700; }
+
+.sidebar {
+    background: #0e0e19;
+    border-right: 1px solid @line;
+    padding: 24px 12px 18px;
+}
+.brand { margin: 0 3px 36px; }
+.brand-name { font-size: 17px; font-weight: 800; }
+.brand-note { font-size: 10px; color: @muted; }
+.nav-caption, .table-head {
+    font-size: 10px;
+    font-weight: 800;
+    letter-spacing: 1.1px;
+    color: @muted;
+}
+.nav-caption { margin: 0 8px 11px; }
+button {
+    background: none;
+    border: 1px solid transparent;
+    border-radius: 9px;
+    box-shadow: none;
+    text-shadow: none;
+    color: @text;
+    padding: 0 10px;
+    min-height: 31px;
+    font-weight: 600;
+}
+button:focus { outline-color: #bfb0f4; outline-style: solid; outline-width: 1px; outline-offset: -2px; }
+button:hover { background: #24243a; }
+button:disabled { opacity: 0.43; }
+button.nav { min-height: 40px; margin-bottom: 4px; color: #b9b7cb; }
+button.nav.active {
+    color: #eee8ff;
+    background: #222039;
+    border-color: #34304d;
+}
+button.folder {
+    background: #171725;
+    border-color: #2b2b40;
+    color: #e8e0ff;
+    margin: 0 2px;
+    min-height: 37px;
+    font-size: 12px;
+}
+button.folder:hover, button.secondary:hover { background: #27263d; }
+
+.main { background: #11121c; }
+.toolbar { padding: 16px 21px 14px; }
+.page-title, .section-title { font-size: 16px; font-weight: 800; }
+entry.search {
+    min-height: 32px;
+    padding: 0 9px;
+    border: 1px solid #292a3d;
+    border-radius: 8px;
+    background: #181925;
+    color: @text;
+    box-shadow: none;
+    caret-color: @mint;
+    font-size: 12px;
+}
+entry.search:focus { border-color: #8e7fc1; }
+entry.search image, entry.search placeholder { color: @muted; }
+button.secondary { background: #1c1c2a; border-color: #2b2c40; font-size: 12px; }
+.main-content { padding: 0 21px 18px; }
+
+.hero {
+    border-radius: 15px;
+    border: 1px solid #35354c;
+    background-color: #211b3c;
+    background-image: linear-gradient(90deg, rgba(10, 10, 29, 0.92), rgba(17, 15, 38, 0.72) 30%, transparent 75%),
+                      url("night-drive.jpg");
+    background-size: cover;
+    background-position: center center;
+}
+.hero-copy { padding: 10px 24px; }
+.eyebrow {
+    font-size: 10px;
+    font-weight: 800;
+    letter-spacing: 1.7px;
+    color: #d6cbff;
+}
+.hero-title {
+    font-size: 49px;
+    font-weight: 900;
+    letter-spacing: -2px;
+    color: #faf8ff;
+}
+.hero-note { color: #dfdaee; font-size: 12px; }
+.hero-actions { margin-top: 9px; }
+button.accent, button.play {
+    background: @mint;
+    color: #101b17;
+    border-color: @mint;
+    font-weight: 800;
+}
+button.accent { min-height: 35px; border-radius: 20px; padding: 0 15px; }
+button.accent:hover, button.play:hover { background: #daffe9; }
+.notice { color: #dcc7ff; margin: 8px 0 0; font-size: 11px; }
+
+.listing { margin-top: 17px; }
+.listing-title { padding: 1px 1px 12px; }
+.table-head { padding: 0 8px 7px; border-bottom: 1px solid #28293b; }
+list.tracks { background: transparent; padding-top: 4px; }
+list.tracks row {
+    background: transparent;
+    color: @text;
+    border-radius: 8px;
+    margin-bottom: 1px;
+}
+list.tracks row:hover { background: #1d1d2c; }
+list.tracks row.active { background: #242239; }
+.track { padding: 5px 8px; }
+.track-title { font-size: 12px; font-weight: 800; }
+.track-index, .time { font-size: 11px; color: #a7a5bc; font-feature-settings: "tnum"; }
+row.active .track-index, row.active .track-title { color: @mint; }
+.muted { color: @muted; font-size: 11px; }
+.empty { padding: 24px 0; color: @muted; }
+button.favorite, button.icon-button {
+    padding: 0;
+    min-width: 29px;
+    min-height: 29px;
+    color: #a7a5ba;
+    border-radius: 7px;
+}
+button.favorite.active { color: #d2bdff; }
+button.icon-button.active { color: @mint; }
+button.favorite:hover, button.icon-button:hover { color: @text; }
+
+.details-scroll { background: #0e0e18; border-left: 1px solid @line; }
+.details { padding: 18px 17px; }
+.artwork { margin-top: 14px; margin-bottom: 11px; }
+.artwork .cover { border-radius: 10px; }
+.cover {
+    background-color: #24233a;
+    color: #c1afd9;
+    border-radius: 6px;
+    background-size: cover;
+    background-position: center;
+}
+.cover-1 { background-color: #39325e; background-image: url("cover-1.jpg"); }
+.cover-2 { background-color: #215151; background-image: url("cover-2.jpg"); }
+.cover-3 { background-color: #542f4c; background-image: url("cover-3.jpg"); }
+.cover-4 { background-color: #2a355b; background-image: url("cover-4.jpg"); }
+.cover-5 { background-color: #234454; background-image: url("cover-5.jpg"); }
+.cover-6 { background-color: #624345; background-image: url("cover-6.jpg"); }
+.now-title { font-size: 19px; font-weight: 800; margin-bottom: 3px; }
+.details separator { background: @line; margin: 17px 0 15px; }
+.queue-list { margin-top: 11px; }
+.queue-row { background: #171724; border-radius: 7px; padding: 6px; }
+.queue-title { font-size: 11px; font-weight: 800; }
+
+.transport {
+    background: #0c0c16;
+    border-top: 1px solid #29283f;
+    padding: 10px 17px 8px;
+}
+button.play { min-width: 36px; min-height: 36px; border-radius: 20px; padding: 0; }
+scale { min-height: 12px; padding: 0; }
+scale trough {
+    min-height: 4px;
+    border: 0;
+    border-radius: 4px;
+    background: #333348;
+}
+scale highlight { background: @mint; border-radius: 4px; border: 0; }
+scale slider {
+    background: #e8fff1;
+    border: 0;
+    border-radius: 20px;
+    min-width: 9px;
+    min-height: 9px;
+    margin: -3px;
+    box-shadow: none;
+}
+scale:disabled highlight, scale:disabled slider { background: #67647c; }
+scrollbar { background: transparent; }
+scrollbar slider { background: #4a465f; min-width: 4px; border-radius: 8px; }

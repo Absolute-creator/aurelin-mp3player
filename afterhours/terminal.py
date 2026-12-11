@@ -1,0 +1,255 @@
+"""Keyboard-driven terminal interface."""
+
+from concurrent.futures import ThreadPoolExecutor
+import curses
+import locale
+import os
+import unicodedata
+
+from .library import clock, filtered, scan
+
+
+def cell_width(char):
+    if unicodedata.combining(char):
+        return 0
+    return 2 if unicodedata.east_asian_width(char) in ("F", "W") else 1
+
+
+def fit(value, width):
+    used = 0
+    result = []
+    for char in value:
+        if unicodedata.category(char).startswith("C"):
+            char = " "
+        size = cell_width(char)
+        if used + size > width:
+            break
+        result.append(char)
+        used += size
+    return "".join(result)
+
+
+def paint(screen, y, x, text, style=0, limit=None):
+    rows, cols = screen.getmaxyx()
+    if not (0 <= y < rows and 0 <= x < cols - 1):
+        return
+    width = cols - x - 1
+    screen.addstr(y, x, fit(text, min(width, limit) if limit is not None else width), style)
+
+
+def palette():
+    if not curses.has_colors():
+        return (curses.A_BOLD, curses.A_DIM, curses.A_BOLD, curses.A_REVERSE, curses.A_BOLD)
+    curses.start_color()
+    curses.use_default_colors()
+    if curses.COLORS >= 256:
+        colors = ((183, -1), (250, -1), (157, -1), (231, 60), (216, -1))
+    else:
+        colors = ((curses.COLOR_MAGENTA, -1), (curses.COLOR_WHITE, -1), (curses.COLOR_GREEN, -1),
+                  (curses.COLOR_WHITE, curses.COLOR_BLUE), (curses.COLOR_YELLOW, -1))
+    for index, (foreground, background) in enumerate(colors, 1):
+        curses.init_pair(index, foreground, background)
+    return tuple(curses.color_pair(index) for index in range(1, 6))
+
+
+class Terminal:
+    def __init__(self, screen, library, player):
+        self.screen = screen
+        self.library = library
+        self.player = player
+        self.tracks = library.all()
+        self.likes = library.favorites()
+        self.view = "all"
+        self.query = ""
+        self.selected = 0
+        self.offset = 0
+        self.status = ""
+        self.prompt = ""
+        self.buffer = ""
+        self.job = None
+        self.executor = ThreadPoolExecutor(max_workers=1)
+        self.violet, self.muted, self.mint, self.selection, self.warning = palette()
+
+    def loop(self):
+        try:
+            curses.curs_set(0)
+        except curses.error:
+            pass
+        self.screen.timeout(130)
+        try:
+            while True:
+                previous_error = self.player.error
+                self.player.poll()
+                if self.player.error and self.player.error != previous_error:
+                    self.screen.clearok(True)
+                self.complete_import()
+                self.visible = filtered(self.tracks, self.likes, self.view, self.query)
+                self.selected = max(0, min(self.selected, len(self.visible) - 1))
+                self.draw()
+                try:
+                    key = self.screen.get_wch()
+                except curses.error:
+                    continue
+                if self.prompt:
+                    self.edit(key)
+                elif key in ("q", "Q", "\x1b"):
+                    return
+                else:
+                    self.handle(key)
+        finally:
+            self.executor.shutdown(wait=False, cancel_futures=True)
+
+    def draw(self):
+        s, p = self.screen, self.player
+        rows, cols = s.getmaxyx()
+        s.erase()
+        if rows < 14 or cols < 39:
+            paint(s, 1, 1, "After Hours · увеличьте окно", self.violet)
+            s.refresh()
+            return
+
+        paint(s, 1, 2, "▂ ▄ ▇ ▃   A F T E R   H O U R S", self.violet | curses.A_BOLD)
+        views = (("all", "1 Все треки"), ("favorites", "2 Избранное"), ("demo", "3 Демо-микс"))
+        x = 2
+        for key, name in views:
+            paint(s, 3, x, name, self.mint | curses.A_BOLD if key == self.view else self.muted)
+            x += len(name) + 3
+        if self.query:
+            paint(s, 4, 2, f"Поиск: {self.query}", self.violet)
+
+        queue_width = 28 if cols >= 95 else 0
+        table = cols - 4 - queue_width
+        show_artist = table >= 53
+        artist_x = 2 + table * 2 // 3
+        time_x = 2 + table - 5
+        paint(s, 5, 2, "  #   НАЗВАНИЕ", self.muted)
+        if show_artist:
+            paint(s, 5, artist_x, "АРТИСТ", self.muted)
+        paint(s, 5, time_x, "ВРЕМЯ", self.muted)
+        paint(s, 6, 2, "─" * table, self.violet)
+        capacity = max(1, rows - 13)
+        self.offset = max(0, min(self.offset, self.selected))
+        self.offset = max(self.offset, self.selected - capacity + 1)
+        for i, track in enumerate(self.visible[self.offset:self.offset + capacity], self.offset):
+            y = 7 + i - self.offset
+            highlight = i == self.selected
+            attr = self.selection if highlight else self.mint if track == p.current else curses.A_NORMAL
+            indicator = "♫" if track == p.current and p.playing else "›" if highlight else " "
+            like = "★" if track.path in self.likes else " "
+            if highlight:
+                paint(s, y, 2, " " * table, attr)
+            paint(s, y, 2, f" {indicator} {i + 1:02d} {like} {track.title}", attr,
+                  (artist_x if show_artist else time_x) - 4)
+            if show_artist:
+                paint(s, y, artist_x, track.artist, attr if highlight else self.muted, time_x - artist_x - 2)
+            paint(s, y, time_x, clock(track.duration) if track.duration else "–", attr)
+        if not self.visible:
+            paint(s, 7, 4, "Нет треков. / поиск · a импорт", self.muted)
+        if queue_width:
+            x = cols - queue_width + 1
+            paint(s, 5, x, f"ДАЛЕЕ  ·  {len(p.upcoming)}", self.violet | curses.A_BOLD)
+            for i, track in enumerate(p.upcoming[:capacity]):
+                paint(s, i + 7, x, f"{i + 1:02d}  {track.title}", self.muted)
+
+        paint(s, rows - 6, 2, "─" * (cols - 4), self.violet)
+        track = p.current
+        caption = f"{track.title}  ·  {track.artist}" if track else "Выберите трек"
+        paint(s, rows - 5, 2, f"{'▶' if p.playing else 'Ⅱ'}  {caption}", self.mint | curses.A_BOLD)
+        elapsed, duration = p.position(), p.duration()
+        meter = max(6, min(48, cols - 37))
+        filled = round(meter * min(elapsed / duration, 1)) if duration else 0
+        paint(s, rows - 4, 2, clock(elapsed).rjust(5), self.muted)
+        paint(s, rows - 4, 8, "━" * filled, self.mint)
+        paint(s, rows - 4, 8 + filled, "─" * (meter - filled), self.muted)
+        paint(s, rows - 4, 9 + meter, f"{clock(duration)}   vol {p.volume:.0%}", self.muted)
+        flags = f"{'   Shuffle' if p.shuffle else ''}{'   Repeat ' + ('1' if p.repeat == 'one' else '↻') if p.repeat != 'off' else ''}"
+        paint(s, rows - 4, 30 + meter, flags, self.mint)
+        if self.prompt:
+            prompt = ("/  " if self.prompt == "search" else "Путь к файлу или папке: ") + self.buffer
+            paint(s, rows - 3, 2, prompt + "▏", self.violet)
+        else:
+            paint(s, rows - 3, 2, p.error or self.status, self.warning)
+        paint(s, rows - 2, 2, "↑↓ выбор · Enter играть · Space пауза · ←→ перемотать · n/p трек · +/- звук",
+              self.muted)
+        paint(s, rows - 1, 2, "/ поиск · a импорт · f избранное · s микс · r повтор · q выход", self.muted)
+        s.refresh()
+
+    def edit(self, key):
+        if key == "\x1b":
+            self.prompt = ""
+        elif key in ("\n", "\r", curses.KEY_ENTER):
+            if self.prompt == "search":
+                self.query = self.buffer
+                self.selected = self.offset = 0
+            elif self.buffer.strip() and self.job is None:
+                path = self.buffer.strip()
+                if not os.path.exists(os.path.expanduser(path)):
+                    self.status = "Файл или папка не найдены."
+                else:
+                    self.status = "Читаем аудиофайлы…"
+                    self.job = self.executor.submit(scan, [path], [track.path for track in self.tracks])
+            self.prompt = ""
+        elif key in (curses.KEY_BACKSPACE, "\x7f", "\b"):
+            self.buffer = self.buffer[:-1]
+        elif isinstance(key, str) and key.isprintable():
+            self.buffer += key
+
+    def complete_import(self):
+        if self.job is None or not self.job.done():
+            return
+        try:
+            tracks, failed = self.job.result()
+            self.library.add(tracks)
+            self.tracks = self.library.all()
+            self.player.prime(self.tracks)
+            if tracks:
+                self.view, self.query, self.selected, self.offset = "all", "", 0, 0
+            self.status = f"Добавлено: {len(tracks)} · ошибок чтения: {len(failed)}"
+        except OSError as error:
+            self.status = str(error)
+        finally:
+            self.job = None
+
+    def handle(self, key):
+        p = self.player
+        if key in (curses.KEY_UP, "k"):
+            self.selected -= 1
+        elif key in (curses.KEY_DOWN, "j"):
+            self.selected += 1
+        elif key in ("\n", "\r", curses.KEY_ENTER) and self.visible:
+            p.play(self.visible[self.selected], self.visible)
+        elif key == " ":
+            p.toggle()
+        elif key == "n":
+            p.next()
+        elif key == "p":
+            p.previous()
+        elif key == curses.KEY_LEFT:
+            p.seek(p.position() - 5)
+        elif key == curses.KEY_RIGHT:
+            p.seek(p.position() + 5)
+        elif key in ("+", "="):
+            p.set_volume(p.volume + .05)
+        elif key == "-":
+            p.set_volume(p.volume - .05)
+        elif key == "s":
+            p.toggle_shuffle()
+        elif key == "r":
+            p.cycle_repeat()
+        elif key == "f" and self.visible:
+            self.library.toggle_favorite(self.visible[self.selected].path)
+            self.likes = self.library.favorites()
+        elif key in ("1", "2", "3"):
+            self.view = {"1": "all", "2": "favorites", "3": "demo"}[key]
+            self.selected = self.offset = 0
+            self.query = ""
+        elif key == "/":
+            self.prompt, self.buffer = "search", self.query
+        elif key == "a":
+            if self.job is None:
+                self.prompt, self.buffer = "import", ""
+
+
+def run(library, player):
+    locale.setlocale(locale.LC_ALL, "")
+    curses.wrapper(lambda screen: Terminal(screen, library, player).loop())

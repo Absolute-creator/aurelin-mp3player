@@ -1,0 +1,7 @@
+#!/bin/sh
+set -eu
+project_dir=$(CDPATH= cd -- "$(dirname -- "$(readlink -f -- "$0")")" && pwd)
+if [ -d "$project_dir/afterhours" ]; then
+    PYTHONPATH="$project_dir${PYTHONPATH:+:$PYTHONPATH}" exec /usr/bin/python3 -m afterhours "$@"
+fi
+PYTHONPATH="$project_dir/../share/afterhours${PYTHONPATH:+:$PYTHONPATH}" exec /usr/bin/python3 -m afterhours "$@"
