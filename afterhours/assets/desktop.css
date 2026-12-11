@@ -1,10 +1,3 @@
-@define-color ink #0b0c14;
-@define-color surface #11121d;
-@define-color line #232435;
-@define-color text #f3f0fb;
-@define-color muted #a5a3b8;
-@define-color mint #bdffd9;
-
 window.app {
     background: @ink;
     color: @text;
@@ -14,7 +7,7 @@ window.app {
 headerbar {
     min-height: 34px;
     padding: 0 10px;
-    background: #10111a;
+    background: @surface;
     color: @text;
     border: 0;
     border-bottom: 1px solid @line;
@@ -27,11 +20,11 @@ headerbar button {
     box-shadow: none;
     text-shadow: none;
 }
-headerbar button:hover { color: @text; background: #292a3c; }
+headerbar button:hover { color: @text; background: @hover; }
 .window-title { color: @muted; font-size: 11px; font-weight: 700; }
 
 .sidebar {
-    background: #0e0e19;
+    background: @sidebar;
     border-right: 1px solid @line;
     padding: 24px 12px 18px;
 }
@@ -56,49 +49,49 @@ button {
     min-height: 31px;
     font-weight: 600;
 }
-button:focus { outline-color: #bfb0f4; outline-style: solid; outline-width: 1px; outline-offset: -2px; }
-button:hover { background: #24243a; }
+button:focus { outline-color: @tint; outline-style: solid; outline-width: 1px; outline-offset: -2px; }
+button:hover { background: @hover; }
 button:disabled { opacity: 0.43; }
-button.nav { min-height: 40px; margin-bottom: 4px; color: #b9b7cb; }
+button.nav { min-height: 40px; margin-bottom: 4px; color: @muted; }
 button.nav.active {
-    color: #eee8ff;
-    background: #222039;
-    border-color: #34304d;
+    color: @text;
+    background: @selected;
+    border-color: @line;
 }
 button.folder {
-    background: #171725;
-    border-color: #2b2b40;
-    color: #e8e0ff;
+    background: @panel;
+    border-color: @line;
+    color: @text;
     margin: 0 2px;
     min-height: 37px;
     font-size: 12px;
 }
-button.folder:hover, button.secondary:hover { background: #27263d; }
+button.folder:hover, button.secondary:hover { background: @hover; }
 
-.main { background: #11121c; }
+.main { background: @surface; }
 .toolbar { padding: 16px 21px 14px; }
 .page-title, .section-title { font-size: 16px; font-weight: 800; }
 entry.search {
     min-height: 32px;
     padding: 0 9px;
-    border: 1px solid #292a3d;
+    border: 1px solid @line;
     border-radius: 8px;
-    background: #181925;
+    background: @panel;
     color: @text;
     box-shadow: none;
     caret-color: @mint;
     font-size: 12px;
 }
-entry.search:focus { border-color: #8e7fc1; }
+entry.search:focus { border-color: @tint; }
 entry.search image, entry.search placeholder { color: @muted; }
-button.secondary { background: #1c1c2a; border-color: #2b2c40; font-size: 12px; }
+button.secondary { background: @panel; border-color: @line; font-size: 12px; }
 .main-content { padding: 0 21px 18px; }
 
 .hero {
     border-radius: 15px;
-    border: 1px solid #35354c;
-    background-color: #211b3c;
-    background-image: linear-gradient(90deg, rgba(10, 10, 29, 0.92), rgba(17, 15, 38, 0.72) 30%, transparent 75%),
+    border: 1px solid @line;
+    background-color: @panel;
+    background-image: linear-gradient(90deg, rgba(10, 10, 29, 0.92), rgba(17, 15, 38, 0.72) 30%, alpha(@tint, 0.19) 90%),
                       url("night-drive.jpg");
     background-size: cover;
     background-position: center center;
@@ -108,7 +101,7 @@ button.secondary { background: #1c1c2a; border-color: #2b2c40; font-size: 12px; 
     font-size: 10px;
     font-weight: 800;
     letter-spacing: 1.7px;
-    color: #d6cbff;
+    color: #e9d8ff;
 }
 .hero-title {
     font-size: 49px;
@@ -120,17 +113,17 @@ button.secondary { background: #1c1c2a; border-color: #2b2c40; font-size: 12px; 
 .hero-actions { margin-top: 9px; }
 button.accent, button.play {
     background: @mint;
-    color: #101b17;
+    color: @accent_ink;
     border-color: @mint;
     font-weight: 800;
 }
 button.accent { min-height: 35px; border-radius: 20px; padding: 0 15px; }
-button.accent:hover, button.play:hover { background: #daffe9; }
-.notice { color: #dcc7ff; margin: 8px 0 0; font-size: 11px; }
+button.accent:hover, button.play:hover { background: @accent_hover; }
+.notice { color: @tint; margin: 8px 0 0; font-size: 11px; }
 
 .listing { margin-top: 17px; }
 .listing-title { padding: 1px 1px 12px; }
-.table-head { padding: 0 8px 7px; border-bottom: 1px solid #28293b; }
+.table-head { padding: 0 8px 7px; border-bottom: 1px solid @line; }
 list.tracks { background: transparent; padding-top: 4px; }
 list.tracks row {
     background: transparent;
@@ -138,11 +131,11 @@ list.tracks row {
     border-radius: 8px;
     margin-bottom: 1px;
 }
-list.tracks row:hover { background: #1d1d2c; }
-list.tracks row.active { background: #242239; }
+list.tracks row:hover { background: @hover; }
+list.tracks row.active { background: @selected; }
 .track { padding: 5px 8px; }
 .track-title { font-size: 12px; font-weight: 800; }
-.track-index, .time { font-size: 11px; color: #a7a5bc; font-feature-settings: "tnum"; }
+.track-index, .time { font-size: 11px; color: @muted; font-feature-settings: "tnum"; }
 row.active .track-index, row.active .track-title { color: @mint; }
 .muted { color: @muted; font-size: 11px; }
 .empty { padding: 24px 0; color: @muted; }
@@ -150,20 +143,20 @@ button.favorite, button.icon-button {
     padding: 0;
     min-width: 29px;
     min-height: 29px;
-    color: #a7a5ba;
+    color: @muted;
     border-radius: 7px;
 }
-button.favorite.active { color: #d2bdff; }
+button.favorite.active { color: @tint; }
 button.icon-button.active { color: @mint; }
 button.favorite:hover, button.icon-button:hover { color: @text; }
 
-.details-scroll { background: #0e0e18; border-left: 1px solid @line; }
+.details-scroll { background: @sidebar; border-left: 1px solid @line; }
 .details { padding: 18px 17px; }
 .artwork { margin-top: 14px; margin-bottom: 11px; }
 .artwork .cover { border-radius: 10px; }
 .cover {
-    background-color: #24233a;
-    color: #c1afd9;
+    background-color: @hover;
+    color: @tint;
     border-radius: 6px;
     background-size: cover;
     background-position: center;
@@ -177,12 +170,12 @@ button.favorite:hover, button.icon-button:hover { color: @text; }
 .now-title { font-size: 19px; font-weight: 800; margin-bottom: 3px; }
 .details separator { background: @line; margin: 17px 0 15px; }
 .queue-list { margin-top: 11px; }
-.queue-row { background: #171724; border-radius: 7px; padding: 6px; }
+.queue-row { background: @panel; border-radius: 7px; padding: 6px; }
 .queue-title { font-size: 11px; font-weight: 800; }
 
 .transport {
-    background: #0c0c16;
-    border-top: 1px solid #29283f;
+    background: @ink;
+    border-top: 1px solid @line;
     padding: 10px 17px 8px;
 }
 button.play { min-width: 36px; min-height: 36px; border-radius: 20px; padding: 0; }
@@ -191,11 +184,11 @@ scale trough {
     min-height: 4px;
     border: 0;
     border-radius: 4px;
-    background: #333348;
+    background: @line;
 }
 scale highlight { background: @mint; border-radius: 4px; border: 0; }
 scale slider {
-    background: #e8fff1;
+    background: @mint;
     border: 0;
     border-radius: 20px;
     min-width: 9px;
@@ -205,4 +198,29 @@ scale slider {
 }
 scale:disabled highlight, scale:disabled slider { background: #67647c; }
 scrollbar { background: transparent; }
-scrollbar slider { background: #4a465f; min-width: 4px; border-radius: 8px; }
+scrollbar slider { background: @selected; min-width: 4px; border-radius: 8px; }
+
+button, list.tracks row, entry { transition: background-color 160ms ease-out, border-color 160ms ease-out; }
+.app.still button, .app.still row, .app.still entry { transition: none; }
+.equalizer { color: @mint; font-size: 15px; font-family: monospace; }
+.playlist-caption { margin-top: 21px; }
+.playlist-nav { margin-top: 4px; }
+.playlist-actions { margin: 12px 0 0; }
+.dialog-shell { background: @surface; color: @text; }
+.dialog-shell entry {
+    background: @panel;
+    color: @text;
+    caret-color: @text;
+    border: 1px solid @line;
+    border-radius: 6px;
+    box-shadow: none;
+    min-height: 31px;
+}
+.dialog-shell button { background: @panel; border-color: @line; }
+.dialog-shell button:hover { background: @hover; }
+.dialog-shell .dialog-title { font-size: 21px; font-weight: 800; }
+.dialog-shell .dialog-note { color: @muted; }
+.dialog-shell .card { padding: 14px; background: @panel; border: 1px solid @line; border-radius: 10px; }
+.dialog-shell .stat-value { color: @mint; font-size: 21px; font-weight: 800; }
+.dialog-shell levelbar block.filled { background: @mint; border: 0; }
+.dialog-shell levelbar block.empty { background: @selected; border: 0; }

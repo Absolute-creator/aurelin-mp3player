@@ -3,6 +3,7 @@ from pathlib import Path
 import sys
 
 from .library import Library, scan
+from .listening import Listening
 
 
 def main():
@@ -24,7 +25,7 @@ def main():
         from .player import Player
 
         initial_volume = float(library.setting("volume", 0.75))
-        player = Player(volume=initial_volume)
+        player = Player(volume=initial_volume, listening=Listening(library))
         player.prime(library.all())
         try:
             if terminal:

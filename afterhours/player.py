@@ -9,7 +9,7 @@ from gi.repository import Gst
 
 
 class Player:
-    def __init__(self, track=None, volume=0.75, audio_sink=None):
+    def __init__(self, track=None, volume=0.75, audio_sink=None, listening=None):
         Gst.init(None)
         self.pipeline = Gst.ElementFactory.make("playbin", "afterhours-player")
         if self.pipeline is None:
@@ -34,6 +34,8 @@ class Player:
         self.repeat = "off"
         self.volume = 0
         self.revision = 0
+        self.session = 0
+        self.listening = listening
         self.set_volume(volume)
 
     @property
@@ -47,6 +49,15 @@ class Player:
             self._prepare_remaining()
             self.revision += 1
 
+    def update_track(self, track):
+        if self.current and self.current.key == track.key:
+            self.current = track
+        for items in (self.queue, self.remaining, self.history):
+            for index, item in enumerate(items):
+                if item.key == track.key:
+                    items[index] = track
+        self.revision += 1
+
     def _prepare_remaining(self):
         if self.shuffle:
             self.remaining = [track for track in self.queue if track != self.current]
@@ -56,13 +67,16 @@ class Player:
             self.remaining = self.queue[index + 1:]
 
     def _stop(self):
+        self._sample_listening()
         self.pipeline.set_state(Gst.State.NULL)
         self.loaded = self.playing = False
+        self._sample_listening()
 
     def _start(self, track):
         self._stop()
         self.current = track
         self.error = ""
+        self.session += 1
         self.pipeline.set_property("uri", track.uri)
         self.loaded = self.playing = True
         self.revision += 1
@@ -81,7 +95,10 @@ class Player:
         if not self.loaded:
             self._start(self.current)
             return
+        self._sample_listening()
         self.playing = not self.playing
+        if not self.playing:
+            self._sample_listening()
         self.pipeline.set_state(Gst.State.PLAYING if self.playing else Gst.State.PAUSED)
         self.revision += 1
 
@@ -161,6 +178,8 @@ class Player:
                 self.error = "GStreamer не нашёл устройство вывода звука."
                 self._stop()
                 self.revision += 1
+            else:
+                self._sample_listening()
             return
         if message.type == Gst.MessageType.EOS:
             self.next(automatic=True)
@@ -179,5 +198,14 @@ class Player:
         sink = self.auto_sink.get_child_by_index(0)
         return sink is not None and sink.get_factory().get_name() == "fakesink"
 
+    def _sample_listening(self):
+        if self.listening and self.current:
+            playing = self.playing and self.pipeline.get_state(0)[1] == Gst.State.PLAYING
+            if playing:
+                playing = not self._using_dummy_sink()
+            self.listening.sample(self.current, self.session, playing)
+
     def close(self):
         self._stop()
+        if self.listening:
+            self.listening.flush()
