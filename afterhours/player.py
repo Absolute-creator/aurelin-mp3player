@@ -42,7 +42,7 @@ class Player:
     def enable_spectrum(self):
         meter = Gst.ElementFactory.make("spectrum")
         if meter is not None:
-            meter.set_property("bands", 18)
+            meter.set_property("bands", 36)
             meter.set_property("interval", 65 * Gst.MSECOND)
             meter.set_property("threshold", -75)
             self.pipeline.set_property("audio-filter", meter)

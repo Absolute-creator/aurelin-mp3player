@@ -1,8 +1,10 @@
-"""A companion window anchored to the desktop work area during playback."""
+"""Always-on-top playback bar with optional manual placement."""
 
 from gi.repository import Gdk, GLib, Gtk
 
+from .bar_preferences import load_position, save_position
 from .desktop_widgets import box, button, label, set_icon
+from .visualizer import Visualizer
 
 
 class MiniPlayer(Gtk.Window):
@@ -16,6 +18,9 @@ class MiniPlayer(Gtk.Window):
         self.playing = None
         self.motion = True
         self.timer = None
+        self.drag = None
+        self.drag_target = None
+        self.position = load_position(owner.library)
         self.set_decorated(False)
         self.set_resizable(False)
         self.set_type_hint(Gdk.WindowTypeHint.UTILITY)
@@ -30,73 +35,132 @@ class MiniPlayer(Gtk.Window):
             self.set_visual(visual)
         self.get_style_context().add_class("mini-player")
 
-        card = box(True, 7, "mini-card")
-        card.set_size_request(352, -1)
-        self.add(card)
-        row = box(spacing=10)
-        card.pack_start(row, False, False, 0)
+        self.card = box(True, 7, "mini-card")
+        self.add(self.card)
+        row = box(spacing=4)
+        self.card.pack_start(row, False, False, 0)
+        handle = Gtk.EventBox(visible_window=False, above_child=True)
+        handle.add_events(Gdk.EventMask.BUTTON_PRESS_MASK | Gdk.EventMask.BUTTON_RELEASE_MASK |
+                          Gdk.EventMask.POINTER_MOTION_MASK)
+        handle.connect("button-press-event", self.begin_drag)
+        handle.connect("motion-notify-event", self.move_drag)
+        handle.connect("button-release-event", self.end_drag)
+        handle.connect("grab-broken-event", self.end_drag)
+        self.handle = handle
+        content = box(spacing=7)
+        handle.add(content)
+        row.pack_start(handle, True, True, 0)
         self.artwork = box()
-        row.pack_start(self.artwork, False, False, 0)
+        content.pack_start(self.artwork, False, False, 0)
         labels = box(True, 3)
         labels.set_valign(Gtk.Align.CENTER)
         self.title = label("", "mini-title")
         self.artist = label("", "muted")
         labels.pack_start(self.title, False, False, 0)
         labels.pack_start(self.artist, False, False, 0)
-        row.pack_start(labels, True, True, 0)
+        content.pack_start(labels, True, True, 0)
 
-        wave = box(spacing=3, style="mini-wave")
-        wave.set_valign(Gtk.Align.CENTER)
-        self.levels = []
-        for _ in range(7):
-            level = Gtk.LevelBar.new_for_interval(0, 1)
-            level.set_orientation(Gtk.Orientation.VERTICAL)
-            level.set_inverted(True)
-            level.set_size_request(4, 25)
-            level.set_value(.13)
-            wave.pack_start(level, False, False, 0)
-            self.levels.append(level)
-        row.pack_start(wave, False, False, 0)
+        self.visualizer = Visualizer()
+        self.visualizer.set_valign(Gtk.Align.CENTER)
+        content.pack_start(self.visualizer, False, False, 0)
 
         self.toggle = button("Пауза", self.player.toggle, "icon-button", "media-playback-pause-symbolic")
+        self.lock = button("Зафиксировать", self.toggle_locked, "icon-button", "changes-allow-symbolic")
         dismiss = button("Скрыть мини-плеер", disable, "icon-button", "window-close-symbolic")
-        for control in (self.toggle, dismiss):
+        for control in (self.toggle, self.lock, dismiss):
             control.set_valign(Gtk.Align.CENTER)
             control.set_can_focus(False)
             row.pack_start(control, False, False, 0)
 
         self.progress = Gtk.ProgressBar()
+        self.progress.set_no_show_all(True)
         self.progress.get_accessible().set_name("Прогресс трека")
-        card.pack_start(self.progress, False, False, 0)
+        self.card.pack_start(self.progress, False, False, 0)
         self.connect("delete-event", lambda *_: (disable(), True)[1])
         self.connect("map", self.start_animation)
         self.connect("unmap", self.stop_animation)
+        self.apply_appearance(owner.mini_appearance)
+        self.apply_lock()
+
+    def apply_appearance(self, appearance):
+        self.appearance = appearance
+        self.card.set_size_request(appearance.width, -1)
+        self.visualizer.set_size_request(72 if appearance.width < 380 else 88, max(34, appearance.cover - 4))
+        self.visualizer.set_style(appearance.style)
+        self.progress.set_visible(appearance.progress)
+        self.area = None
+        if self.get_visible():
+            self.resize(1, 1)
+
+    def toggle_locked(self):
+        self.owner.library.save_setting("mini_locked", "off" if self.locked else "on")
+        self.apply_lock()
+
+    def apply_lock(self):
+        self.locked = self.owner.library.setting("mini_locked", "on") == "on"
+        if self.locked:
+            set_icon(self.lock, "changes-prevent-symbolic", "Разблокировать перемещение")
+            self.handle.set_tooltip_text("Положение зафиксировано")
+        else:
+            set_icon(self.lock, "changes-allow-symbolic", "Зафиксировать положение")
+            self.handle.set_tooltip_text("Перетащите мини-плеер за эту область")
+
+    def begin_drag(self, _, event):
+        if self.locked or event.button != 1 or self.drag is not None:
+            return False
+        if self.get_display().__gtype__.name == "GdkX11Display":
+            x, y = self.get_position()
+            self.drag = (x, y, event.x_root, event.y_root)
+        else:
+            self.begin_move_drag(1, int(event.x_root), int(event.y_root), event.time)
+        return True
+
+    def move_drag(self, _, event):
+        if self.drag is None:
+            return False
+        x, y, pointer_x, pointer_y = self.drag
+        self.drag_target = (x + round(event.x_root - pointer_x), y + round(event.y_root - pointer_y))
+        self.move(*self.drag_target)
+        return True
+
+    def end_drag(self, *_):
+        if self.drag is None:
+            return False
+        if self.drag_target is not None:
+            self.position = self.drag_target
+            save_position(self.owner.library, self.position)
+        self.drag = self.drag_target = None
+        self.area = None
+        return True
+
+    def reset_position(self):
+        self.position = None
+        self.area = None
+        if self.get_visible():
+            self.anchor()
 
     def start_animation(self, *_):
-        self.timer = GLib.timeout_add(40, self.animate)
+        self.timer = GLib.timeout_add(33, self.animate)
 
     def stop_animation(self, *_):
         if self.timer is not None:
             GLib.source_remove(self.timer)
             self.timer = None
+        self.end_drag()
 
     def animate(self):
-        spectrum = self.player.spectrum if self.motion and self.player.playing else ()
-        for index, level in enumerate(self.levels):
-            pair = spectrum[index * 2 + 1:index * 2 + 3]
-            target = max(.13, max(pair, default=0.))
-            current = level.get_value()
-            level.set_value(current + (target - current) * (.58 if target > current else .24))
+        self.visualizer.advance(self.player.spectrum, self.motion and self.player.playing)
         return GLib.SOURCE_CONTINUE
 
     def update(self, track, artwork, position, duration, motion):
         self.motion = motion
-        signature = (track, artwork)
+        signature = (track, artwork, self.appearance.cover)
         if signature != self.cached_track:
             self.cached_track = signature
             for child in self.artwork.get_children():
                 self.artwork.remove(child)
-            self.artwork.pack_start(self.cover_widget(track, 46, artwork), False, False, 0)
+            widget = self.cover_widget(track, self.appearance.cover, artwork)
+            self.artwork.pack_start(widget, False, False, 0)
             self.artwork.show_all()
             self.title.set_text(track.title)
             self.title.set_tooltip_text(track.title)
@@ -113,14 +177,25 @@ class MiniPlayer(Gtk.Window):
         self.anchor()
 
     def anchor(self):
+        if self.drag is not None:
+            return
         display = self.get_display()
         parent = self.owner.get_window()
-        monitor = display.get_monitor_at_window(parent) if parent else display.get_primary_monitor()
+        width, height = self.get_size()
+        if self.position is not None:
+            x, y = self.position
+            monitor = display.get_monitor_at_point(x + width // 2, y + height // 2)
+        else:
+            monitor = display.get_monitor_at_window(parent) if parent else display.get_primary_monitor()
         if monitor is None:
             return
         work = monitor.get_workarea()
-        width, height = self.get_size()
-        area = (work.x, work.y, work.width, work.height, width, height)
-        if area != self.area:
-            self.area = area
-            self.move(work.x + max(0, work.width - width - 18), work.y + max(0, work.height - height - 18))
+        area = (work.x, work.y, work.width, work.height, width, height, self.position)
+        if area == self.area:
+            return
+        self.area = area
+        right = work.x + max(0, work.width - width)
+        bottom = work.y + max(0, work.height - height)
+        if self.position is None:
+            x, y = right - 18, bottom - 18
+        self.move(max(work.x, min(x, right)), max(work.y, min(y, bottom)))

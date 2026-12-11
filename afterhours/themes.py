@@ -4,13 +4,23 @@ from dataclasses import dataclass
 from pathlib import Path
 import re
 
-GOLD = "Ночное золото"
-NIGHT = "Ночная"
+DEFAULT = "Aurelin"
 BUILTINS = {
-    GOLD: ("#13100e", "#fff3dc", "#f7cd79", "#ba793d"),
-    NIGHT: ("#0b0c14", "#f3f0fb", "#bdffd9", "#c4abff"),
+    DEFAULT: ("#111110", "#f7f6ef", "#ffdc38", "#d9b945"),
+    "Ночное золото": ("#13100e", "#fff3dc", "#f7cd79", "#ba793d"),
+    "Ночная": ("#0b0c14", "#f3f0fb", "#bdffd9", "#c4abff"),
     "GTA VI · Vice Sunset": ("#240f32", "#fff1f7", "#ffae6e", "#ff79bf"),
     "Новогодняя": ("#0b201d", "#fff7e6", "#f7d280", "#fd838b"),
+    "Графит": ("#14161a", "#f1f3f5", "#b9d1db", "#828da4"),
+    "Медный бархат": ("#211412", "#fff0e3", "#ffb78e", "#db784f"),
+    "Изумрудный дым": ("#0d1d19", "#edf9f2", "#98f2bf", "#60bbae"),
+    "Синяя глубина": ("#101a32", "#ebf2ff", "#83aaff", "#b6c8ff"),
+    "Сиреневые сумерки": ("#21172b", "#fff0ff", "#e7aeff", "#a893e1"),
+    "Тёмная вишня": ("#271219", "#fff0f2", "#ff95a8", "#db657e"),
+    "Полярная ночь": ("#0c1e27", "#eafaff", "#8ce1e8", "#72b5c8"),
+    "Белый фарфор": ("#fcfbf8", "#232221", "#5a3f92", "#735996"),
+    "Белый песок": ("#fff7e8", "#30231a", "#874420", "#9d6034"),
+    "Белое утро": ("#f4faff", "#1a2939", "#136685", "#407790"),
 }
 COLOR_NAMES = ("Фон", "Текст", "Акцент", "Дополнительный акцент")
 
@@ -40,9 +50,9 @@ def available(library):
 
 
 def selection(library):
-    name = library.setting("theme", GOLD)
+    name = library.setting("theme", DEFAULT)
     colors = available(library).get(name)
-    return (name, colors) if colors else (GOLD, BUILTINS[GOLD])
+    return (name, colors) if colors else (DEFAULT, BUILTINS[DEFAULT])
 
 
 def save(library, name, colors, effects=None):

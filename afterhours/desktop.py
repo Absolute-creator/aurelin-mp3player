@@ -16,6 +16,7 @@ from gi.repository import Gdk, GdkPixbuf, Gio, GLib, Gtk
 
 from . import dialogs, themes
 from .artwork import embedded_cover
+from .bar_preferences import Appearance, save_position
 from .desktop_widgets import box, button, label, set_icon
 
 from .library import ASSETS, DEFAULT_PLAYLIST_ICON, FORMATS, clock, scan
@@ -71,6 +72,7 @@ class Window(Gtk.ApplicationWindow):
         self.motion = False
         self.frame = 0
         self.playlists = library.playlists()
+        self.mini_appearance = Appearance.load(library)
         self.apply_theme()
         self.visible = []
         self.rows = []
@@ -329,7 +331,7 @@ class Window(Gtk.ApplicationWindow):
         name, palette = themes.selection(self.library)
         stylesheet = (ASSETS / "desktop.css").read_text()
         effect_css = themes.css(palette, themes.effects_for(self.library, name))
-        self.css.load_from_data((effect_css + "\n" + stylesheet).encode())
+        self.css.load_from_data((effect_css + "\n" + stylesheet + self.mini_appearance.css()).encode())
 
     def apply_motion(self):
         enabled = Gtk.Settings.get_default().get_property("gtk-enable-animations")
@@ -606,6 +608,22 @@ class Window(Gtk.ApplicationWindow):
         self.mini_enabled = self.library.setting("mini_player", "on") == "on"
         if not self.mini_enabled and self.mini_player:
             self.mini_player.hide()
+
+    def apply_mini_appearance(self, appearance):
+        appearance.save(self.library)
+        self.mini_appearance = appearance
+        self.apply_theme()
+        if self.mini_player:
+            self.mini_player.apply_appearance(appearance)
+
+    def apply_mini_lock(self):
+        if self.mini_player:
+            self.mini_player.apply_lock()
+
+    def reset_mini_position(self):
+        save_position(self.library, None)
+        if self.mini_player:
+            self.mini_player.reset_position()
 
     def dismiss_mini_player(self):
         self.library.save_setting("mini_player", "off")

@@ -20,7 +20,7 @@ install -m 644 "$root/LICENSE" "$stage/usr/share/doc/aurelin/copyright"
 
 cat >"$stage/DEBIAN/control" <<'EOF'
 Package: aurelin
-Version: 0.2.0
+Version: 0.3.0
 Section: sound
 Priority: optional
 Architecture: all
@@ -28,9 +28,9 @@ Maintainer: festW099
 Provides: after-hours
 Conflicts: after-hours
 Replaces: after-hours
-Depends: python3, python3-gi, gir1.2-gtk-3.0, gir1.2-gstreamer-1.0, gstreamer1.0-plugins-base, gstreamer1.0-plugins-good, gstreamer1.0-libav, gstreamer1.0-pulseaudio | gstreamer1.0-alsa, ffmpeg
+Depends: python3, python3-gi, python3-gi-cairo, gir1.2-gtk-3.0, gir1.2-gstreamer-1.0, gstreamer1.0-plugins-base, gstreamer1.0-plugins-good, gstreamer1.0-libav, gstreamer1.0-pulseaudio | gstreamer1.0-alsa, ffmpeg
 Description: Aurelin local music player
  Play local audio in a GTK window or an interactive terminal.
 EOF
 
-dpkg-deb --build --root-owner-group "$stage" "$root/dist/aurelin_0.2.0_all.deb"
+dpkg-deb --build --root-owner-group "$stage" "$root/dist/aurelin_0.3.0_all.deb"

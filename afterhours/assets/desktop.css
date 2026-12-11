@@ -218,9 +218,7 @@ window.mini-player { background: transparent; color: @text; }
 }
 .mini-title { font-weight: 800; font-size: 13px; }
 .mini-card button.icon-button { min-width: 24px; min-height: 26px; }
-.mini-wave levelbar trough { background: transparent; border: 0; box-shadow: none; padding: 0; }
-.mini-wave levelbar block { min-width: 3px; border: 0; border-radius: 3px; box-shadow: none; }
-.mini-wave levelbar block.filled { background-image: linear-gradient(to top, @tint, @mint); }
-.mini-wave levelbar block.empty { background: alpha(@mint, 0.13); }
+.mini-card .muted { color: @muted; }
+.bar-preview-surface { padding: 14px; border-radius: 12px; background: @ink; }
 .mini-card progressbar trough { min-height: 3px; border: 0; background: @line; }
 .mini-card progressbar progress { min-height: 3px; border: 0; background: @mint; }

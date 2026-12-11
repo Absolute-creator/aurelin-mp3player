@@ -1,12 +1,16 @@
 """Desktop tools for playlists, artwork, themes and listening history."""
 
+from math import sin
+
 from .artwork import blur_background, import_cover, import_image
-from .library import DEFAULT_PLAYLIST_ICON, PLAYLIST_ICONS
+from .bar_preferences import Appearance, STYLES
+from .library import ASSETS, DEFAULT_PLAYLIST_ICON, PLAYLIST_ICONS
 from .desktop_widgets import box, button, label
 from .listening import elapsed_label, summary
 from . import themes
+from .visualizer import BANDS, Visualizer
 
-from gi.repository import Gdk, Gtk
+from gi.repository import Gdk, GdkPixbuf, GLib, Gtk
 
 
 def dialog(window, title, size=440, save=True):
@@ -157,8 +161,10 @@ def edit_track(window, track):
 
 def show_settings(window):
     modal, body = dialog(window, "Настройки", 450, save=False)
+    modal.add_button("Внешний вид мини-плеера", Gtk.ResponseType.APPLY)
     for caption, setting, default, apply in (
         ("Мини-плеер поверх окон", "mini_player", "on", window.apply_mini_player),
+        ("Зафиксировать положение мини-плеера", "mini_locked", "on", window.apply_mini_lock),
         ("Анимации воспроизведения и переходов", "motion", "on", window.apply_motion),
     ):
         toggle = Gtk.CheckButton(label=caption, active=window.library.setting(setting, default) == "on")
@@ -169,9 +175,118 @@ def show_settings(window):
 
         toggle.connect("toggled", changed)
         body.pack_start(toggle, False, False, 0)
+    hint = Gtk.Label(label="В разблокированном режиме перетащите плеер за обложку или название.",
+                     xalign=0, wrap=True)
+    hint.get_style_context().add_class("dialog-note")
+    body.pack_start(hint, False, False, 0)
+    reset = button("Вернуть в правый нижний угол", window.reset_mini_position)
+    reset.set_halign(Gtk.Align.START)
+    body.pack_start(reset, False, False, 0)
     modal.show_all()
-    modal.run()
+    response = modal.run()
     modal.destroy()
+    if response == Gtk.ResponseType.APPLY:
+        bar_appearance(window)
+
+
+def slider(body, title, current, minimum, maximum, unit):
+    scale = Gtk.Scale.new_with_range(Gtk.Orientation.HORIZONTAL, minimum, maximum, 1)
+    scale.set_value(current)
+    scale.set_value_pos(Gtk.PositionType.RIGHT)
+    scale.connect("format-value", lambda _, value: f"{value:.0f}{unit}")
+    scale.get_accessible().set_name(title)
+    line = box(spacing=10)
+    caption = label(title)
+    caption.set_size_request(158, -1)
+    line.pack_start(caption, False, False, 0)
+    line.pack_start(scale, True, True, 0)
+    body.pack_start(line, False, False, 0)
+    return scale
+
+
+def bar_appearance(window):
+    current = window.mini_appearance
+    modal, body = dialog(window, "Внешний вид мини-плеера", 634)
+    picker = Gtk.ComboBoxText()
+    for key, title in STYLES.items():
+        picker.append(key, title)
+    picker.set_active_id(current.style)
+    picker.get_accessible().set_name("Визуализация")
+    line = box(spacing=10)
+    caption = label("Визуализация")
+    caption.set_size_request(158, -1)
+    line.pack_start(caption, False, False, 0)
+    line.pack_start(picker, True, True, 0)
+    body.pack_start(line, False, False, 0)
+
+    width = slider(body, "Ширина", current.width, 320, 540, " px")
+    cover_size = slider(body, "Размер обложки", current.cover, 32, 72, " px")
+    radius = slider(body, "Скругление", current.radius, 0, 32, " px")
+    opacity = slider(body, "Непрозрачность фона", current.opacity, 55, 100, "%")
+    progress = Gtk.CheckButton(label="Показывать прогресс трека", active=current.progress)
+    body.pack_start(progress, False, False, 0)
+
+    preview_surface = box(True, style="bar-preview-surface")
+    preview = box(True, 7, "mini-card")
+    preview.set_halign(Gtk.Align.CENTER)
+    preview_surface.pack_start(preview, False, False, 0)
+    preview_row = box(spacing=7)
+    preview.pack_start(preview_row, True, True, 0)
+    asset = GdkPixbuf.Pixbuf.new_from_file(str(ASSETS / "icon.png"))
+    art = Gtk.Image()
+    last_size = None
+    preview_row.pack_start(art, False, False, 0)
+    names = box(True, 3)
+    names.set_valign(Gtk.Align.CENTER)
+    names.pack_start(label("Aurelin", "mini-title"), False, False, 0)
+    names.pack_start(label("Предпросмотр", "muted"), False, False, 0)
+    preview_row.pack_start(names, True, True, 0)
+    visualization = Visualizer(current.style)
+    visualization.set_valign(Gtk.Align.CENTER)
+    preview_row.pack_start(visualization, False, False, 0)
+    sample_progress = Gtk.ProgressBar(fraction=.44)
+    sample_progress.set_no_show_all(True)
+    preview.pack_start(sample_progress, False, False, 0)
+    body.pack_start(preview_surface, False, False, 0)
+    provider = Gtk.CssProvider()
+    preview.get_style_context().add_provider(provider, Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION + 1)
+
+    def preferences():
+        return Appearance(
+            style=picker.get_active_id(), width=round(width.get_value()), cover=round(cover_size.get_value()),
+            radius=round(radius.get_value()), opacity=round(opacity.get_value()), progress=progress.get_active(),
+        )
+
+    def refresh_preview(*_):
+        nonlocal last_size
+        choice = preferences()
+        preview.set_size_request(choice.width, -1)
+        if last_size != choice.cover:
+            last_size = choice.cover
+            art.set_from_pixbuf(asset.scale_simple(last_size, last_size, GdkPixbuf.InterpType.BILINEAR))
+        visualization.set_size_request(72 if choice.width < 380 else 88, max(34, choice.cover - 4))
+        visualization.set_style(choice.style)
+        sample_progress.set_visible(choice.progress)
+        provider.load_from_data(choice.css().encode())
+
+    def animate_preview():
+        t = visualization.phase
+        samples = []
+        for index, (first, last) in enumerate(BANDS):
+            samples.extend([.46 + .36 * sin(t * 2.5 + index)] * (last - first))
+        visualization.advance(samples, window.motion)
+        return GLib.SOURCE_CONTINUE
+
+    for widget, signal in ((picker, "changed"), (width, "value-changed"),
+                           (cover_size, "value-changed"), (radius, "value-changed"),
+                           (opacity, "value-changed"), (progress, "toggled")):
+        widget.connect(signal, refresh_preview)
+    refresh_preview()
+    timer = GLib.timeout_add(33, animate_preview)
+    try:
+        confirm_form(modal, body, lambda: window.apply_mini_appearance(preferences()))
+    finally:
+        GLib.source_remove(timer)
 
 
 def choose_theme(window):
@@ -235,22 +350,8 @@ def custom_theme(window):
     background_actions.pack_start(button("Сбросить фон", clear_background), False, False, 0)
     body.pack_start(background_actions, False, False, 0)
 
-    def slider(title, current, maximum, unit):
-        scale = Gtk.Scale.new_with_range(Gtk.Orientation.HORIZONTAL, 0, maximum, 1)
-        scale.set_value(current)
-        scale.set_value_pos(Gtk.PositionType.RIGHT)
-        scale.connect("format-value", lambda _, value: f"{value:.0f}{unit}")
-        scale.get_accessible().set_name(title)
-        line = box(spacing=10)
-        caption = label(title)
-        caption.set_size_request(148, -1)
-        line.pack_start(caption, False, False, 0)
-        line.pack_start(scale, True, True, 0)
-        body.pack_start(line, False, False, 0)
-        return scale
-
-    blur = slider("Размытие фона", options.blur, 30, " px")
-    glass = slider("Стеклянность", options.glass, 100, "%")
+    blur = slider(body, "Размытие фона", options.blur, 0, 30, " px")
+    glass = slider(body, "Стеклянность", options.glass, 0, 100, "%")
 
     def save():
         colors = []

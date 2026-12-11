@@ -45,7 +45,7 @@ def terminal_color(color):
     return 16 + 36 * red + 6 * green + blue
 
 
-def palette(colors):
+def palette(screen, colors):
     if not curses.has_colors():
         return (curses.A_BOLD, curses.A_DIM, curses.A_BOLD, curses.A_REVERSE, curses.A_BOLD)
     curses.start_color()
@@ -54,8 +54,11 @@ def palette(colors):
         background, text, accent, tint = colors
         text_color, accent_color, tint_color = map(terminal_color, (text, accent, tint))
         selection = terminal_color(themes.mix(background, tint, .5))
-        pairs = ((tint_color, -1), (text_color, -1), (accent_color, -1),
-                 (text_color, selection), (accent_color, -1))
+        base = terminal_color(background)
+        choice_text = terminal_color(themes.contrasting(themes.mix(background, tint, .5)))
+        pairs = ((tint_color, base), (text_color, base), (accent_color, base),
+                 (choice_text, selection), (accent_color, base))
+        screen.bkgd(" ", curses.color_pair(2))
     else:
         pairs = ((curses.COLOR_YELLOW, -1), (curses.COLOR_WHITE, -1), (curses.COLOR_GREEN, -1),
                  (curses.COLOR_WHITE, curses.COLOR_BLUE), (curses.COLOR_YELLOW, -1))
@@ -84,7 +87,7 @@ class Terminal:
 
     def apply_theme(self):
         _, colors = themes.selection(self.library)
-        self.violet, self.muted, self.mint, self.selection, self.warning = palette(colors)
+        self.violet, self.muted, self.mint, self.selection, self.warning = palette(self.screen, colors)
 
     def next_theme(self):
         names = list(themes.available(self.library))
