@@ -8,7 +8,7 @@
 
 ```bash
 ./packaging/build-deb.sh
-sudo apt install ./dist/aurelin_0.3.0_all.deb
+sudo apt install ./dist/aurelin_0.3.1_all.deb
 ```
 
 Пакет Aurelin заменяет установленный пакет After Hours и использует существующую медиатеку. В меню приложений появится **Aurelin**. Из терминала:
