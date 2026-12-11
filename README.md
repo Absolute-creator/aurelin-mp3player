@@ -30,8 +30,8 @@
 ```bash
 sudo apt update
 sudo apt install git dpkg
-git clone https://github.com/festW099/terminal-misuc-player-linux.git
-cd terminal-misuc-player-linux
+git clone https://github.com/festW099/aurelin-mp3player
+cd aurelin-mp3player
 ./packaging/build-deb.sh
 sudo apt install ./dist/aurelin_0.4.0_all.deb
 ```
