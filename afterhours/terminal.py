@@ -6,6 +6,7 @@ import locale
 import os
 import unicodedata
 
+from .i18n import translate as tr
 from . import themes
 from .library import clock, filtered, scan
 
@@ -95,7 +96,7 @@ class Terminal:
         selected = names[(names.index(current) + 1) % len(names)]
         self.library.save_setting("theme", selected)
         self.apply_theme()
-        self.status = f"Тема · {selected}"
+        self.status = tr('Тема · {name}').format(name=themes.display_name(selected))
 
     def loop(self):
         try:
@@ -131,28 +132,28 @@ class Terminal:
         rows, cols = s.getmaxyx()
         s.erase()
         if rows < 14 or cols < 39:
-            paint(s, 1, 1, "Aurelin · увеличьте окно", self.violet)
+            paint(s, 1, 1, tr("Aurelin · увеличьте окно"), self.violet)
             s.refresh()
             return
 
         paint(s, 1, 2, "▂ ▄ ▇ ▃   A U R E L I N", self.violet | curses.A_BOLD)
-        views = (("all", "1 Все треки"), ("favorites", "2 Избранное"))
+        views = (("all", tr("1 Все треки")), ("favorites", tr("2 Избранное")))
         x = 2
         for key, name in views:
             paint(s, 3, x, name, self.mint | curses.A_BOLD if key == self.view else self.muted)
             x += len(name) + 3
         if self.query:
-            paint(s, 4, 2, f"Поиск: {self.query}", self.violet)
+            paint(s, 4, 2, tr('Поиск: {query}').format(query=self.query), self.violet)
 
         queue_width = 28 if cols >= 95 else 0
         table = cols - 4 - queue_width
         show_artist = table >= 53
         artist_x = 2 + table * 2 // 3
         time_x = 2 + table - 5
-        paint(s, 5, 2, "  #   НАЗВАНИЕ", self.muted)
+        paint(s, 5, 2, tr("  #   НАЗВАНИЕ"), self.muted)
         if show_artist:
-            paint(s, 5, artist_x, "АРТИСТ", self.muted)
-        paint(s, 5, time_x, "ВРЕМЯ", self.muted)
+            paint(s, 5, artist_x, tr("АРТИСТ"), self.muted)
+        paint(s, 5, time_x, tr("ВРЕМЯ"), self.muted)
         paint(s, 6, 2, "─" * table, self.violet)
         capacity = max(1, rows - 13)
         self.offset = max(0, min(self.offset, self.selected))
@@ -168,19 +169,19 @@ class Terminal:
             paint(s, y, 2, f" {indicator} {i + 1:02d} {like} {track.title}", attr,
                   (artist_x if show_artist else time_x) - 4)
             if show_artist:
-                paint(s, y, artist_x, track.artist, attr if highlight else self.muted, time_x - artist_x - 2)
+                paint(s, y, artist_x, track.display_artist, attr if highlight else self.muted, time_x - artist_x - 2)
             paint(s, y, time_x, clock(track.duration) if track.duration else "–", attr)
         if not self.visible:
-            paint(s, 7, 4, "Нет треков. / поиск · a импорт", self.muted)
+            paint(s, 7, 4, tr("Нет треков. / поиск · a импорт"), self.muted)
         if queue_width:
             x = cols - queue_width + 1
-            paint(s, 5, x, f"ДАЛЕЕ  ·  {len(p.upcoming)}", self.violet | curses.A_BOLD)
+            paint(s, 5, x, tr('ДАЛЕЕ  ·  {count}').format(count=len(p.upcoming)), self.violet | curses.A_BOLD)
             for i, track in enumerate(p.upcoming[:capacity]):
                 paint(s, i + 7, x, f"{i + 1:02d}  {track.title}", self.muted)
 
         paint(s, rows - 6, 2, "─" * (cols - 4), self.violet)
         track = p.current
-        caption = f"{track.title}  ·  {track.artist}" if track else "Выберите трек"
+        caption = f"{track.title}  ·  {track.display_artist}" if track else tr("Выберите трек")
         paint(s, rows - 5, 2, f"{'▶' if p.playing else 'Ⅱ'}  {caption}", self.mint | curses.A_BOLD)
         elapsed, duration = p.position(), p.duration()
         meter = max(6, min(48, cols - 37))
@@ -192,13 +193,13 @@ class Terminal:
         flags = f"{'   Shuffle' if p.shuffle else ''}{'   Repeat ' + ('1' if p.repeat == 'one' else '↻') if p.repeat != 'off' else ''}"
         paint(s, rows - 4, 30 + meter, flags, self.mint)
         if self.prompt:
-            prompt = ("/  " if self.prompt == "search" else "Путь к файлу или папке: ") + self.buffer
+            prompt = ("/  " if self.prompt == "search" else tr("Путь к файлу или папке: ")) + self.buffer
             paint(s, rows - 3, 2, prompt + "▏", self.violet)
         else:
             paint(s, rows - 3, 2, p.error or self.status, self.warning)
-        paint(s, rows - 2, 2, "↑↓ выбор · Enter играть · Space пауза · ←→ перемотать · n/p трек · +/- звук",
+        paint(s, rows - 2, 2, tr("↑↓ выбор · Enter играть · Space пауза · ←→ перемотать · n/p трек · +/- звук"),
               self.muted)
-        paint(s, rows - 1, 2, "/ поиск · a импорт · f избранное · s микс · r повтор · t тема · q выход", self.muted)
+        paint(s, rows - 1, 2, tr("/ поиск · a импорт · f избранное · s микс · r повтор · t тема · q выход"), self.muted)
         s.refresh()
 
     def edit(self, key):
@@ -211,9 +212,9 @@ class Terminal:
             elif self.buffer.strip() and self.job is None:
                 path = self.buffer.strip()
                 if not os.path.exists(os.path.expanduser(path)):
-                    self.status = "Файл или папка не найдены."
+                    self.status = tr("Файл или папка не найдены.")
                 else:
-                    self.status = "Читаем аудиофайлы…"
+                    self.status = tr("Читаем аудиофайлы…")
                     self.job = self.executor.submit(scan, [path], [track.path for track in self.tracks])
             self.prompt = ""
         elif key in (curses.KEY_BACKSPACE, "\x7f", "\b"):
@@ -231,7 +232,9 @@ class Terminal:
             self.player.prime(self.tracks)
             if tracks:
                 self.view, self.query, self.selected, self.offset = "all", "", 0, 0
-            self.status = f"Добавлено: {len(tracks)} · ошибок чтения: {len(failed)}"
+            self.status = tr("Добавлено: {count} · ошибок чтения: {failed}").format(
+                count=len(tracks), failed=len(failed)
+            )
         except OSError as error:
             self.status = str(error)
         finally:

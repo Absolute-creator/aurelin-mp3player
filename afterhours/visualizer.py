@@ -9,6 +9,7 @@ gi.require_foreign("cairo")
 from gi.repository import Gtk
 
 from .bar_preferences import STYLES
+from .i18n import translate as tr
 
 WIDTH, HEIGHT = 88, 44
 CENTER = (44, 22)
@@ -221,7 +222,7 @@ class Visualizer(Gtk.DrawingArea):
 
     def set_style(self, style):
         self.style = style
-        self.get_accessible().set_name(STYLES[style])
+        self.get_accessible().set_name(tr(STYLES[style]))
         self.queue_draw()
 
     def advance(self, spectrum_values, moving):

@@ -14,9 +14,11 @@ gi.require_version("Gdk", "3.0")
 gi.require_version("GdkPixbuf", "2.0")
 from gi.repository import Gdk, GdkPixbuf, Gio, GLib, Gtk
 
+from .i18n import LANGUAGES, set_language, translate as tr
 from . import dialogs, themes
 from .artwork import embedded_cover
 from .bar_preferences import Appearance, save_position
+from .branding import LibraryBackdrop, Startup
 from .desktop_widgets import box, button, label, set_icon
 
 from .library import ASSETS, DEFAULT_PLAYLIST_ICON, FORMATS, clock, scan
@@ -64,6 +66,10 @@ class Window(Gtk.ApplicationWindow):
         self.set_icon_from_file(str(ASSETS / "icon.png"))
         self.set_size_request(725, 590)
         self.library = library
+        self.language = library.setting("language", "ru")
+        if self.language not in LANGUAGES:
+            self.language = "ru"
+        set_language(self.language)
         self.player = player
         self.tracks = library.all()
         self.likes = library.favorites()
@@ -87,6 +93,7 @@ class Window(Gtk.ApplicationWindow):
         self.syncing = False
         self.dragging_seek = False
         self.closed = False
+        self.before_mute = .75
         self.executor = ThreadPoolExecutor(max_workers=1)
         self.importing = False
 
@@ -96,25 +103,56 @@ class Window(Gtk.ApplicationWindow):
         header.set_custom_title(label("Aurelin", "window-title", 0.5))
         self.set_titlebar(header)
 
-        root = box(True)
-        self.add(root)
+        self.overlay = Gtk.Overlay()
+        self.startup = None
+        self.add(self.overlay)
+        self.build_layout()
+        if self.motion:
+            self.startup = Startup()
+            self.startup.connect("destroy", self.welcome_finished)
+            self.overlay.add_overlay(self.startup)
+
+        self.connect("size-allocate", self.resized)
+        self.connect("key-press-event", self.key_pressed)
+        self.connect("destroy", self.destroyed)
+        self.timeout_id = GLib.timeout_add(130, self.tick)
+
+    def build_layout(self):
+        self.nav.clear()
+        self.displayed_track = self.queue_signature = None
+        self.layout = box(True)
+        self.overlay.add(self.layout)
         columns = box()
-        root.pack_start(columns, True, True, 0)
+        self.layout.pack_start(columns, True, True, 0)
         columns.pack_start(self.sidebar(), False, False, 0)
         columns.pack_start(self.main_panel(), True, True, 0)
         self.details_scroll = scroller(self.details())
         self.details_scroll.set_size_request(226, -1)
         self.details_scroll.get_style_context().add_class("details-scroll")
         columns.pack_start(self.details_scroll, False, False, 0)
-        root.pack_start(self.transport(), False, False, 0)
-
-        self.connect("size-allocate", self.resized)
-        self.connect("key-press-event", self.key_pressed)
-        self.connect("destroy", self.destroyed)
-        self.timeout_id = GLib.timeout_add(130, self.tick)
+        self.layout.pack_start(self.transport(), False, False, 0)
         self.update_playlist_nav()
+        self.layout.show_all()
         self.rebuild()
         self.refresh_playback()
+
+    def welcome_finished(self, *_):
+        self.startup = None
+
+    def change_language(self, code):
+        if code not in LANGUAGES or code == self.language:
+            return
+        query = self.search.get_text()
+        self.language = code
+        self.library.save_setting("language", code)
+        set_language(code)
+        if self.mini_player:
+            self.mini_player.destroy()
+            self.mini_player = None
+        self.layout.destroy()
+        self.build_layout()
+        self.search.set_text(query)
+        self.rebuild()
 
     def sidebar(self):
         panel = box(True, 0, "sidebar")
@@ -128,10 +166,10 @@ class Window(Gtk.ApplicationWindow):
         brand.pack_start(name, True, True, 0)
         panel.pack_start(brand, False, False, 0)
 
-        panel.pack_start(label("МЕДИАТЕКА", "nav-caption"), False, False, 0)
+        panel.pack_start(label(tr("МЕДИАТЕКА"), "nav-caption"), False, False, 0)
         for key, title, icon in (
-            ("all", "Все треки", "audio-x-generic-symbolic"),
-            ("favorites", "Избранное", "starred-symbolic"),
+            ("all", tr("Все треки"), "audio-x-generic-symbolic"),
+            ("favorites", tr("Избранное"), "starred-symbolic"),
         ):
             item = Gtk.Button()
             item.get_style_context().add_class("nav")
@@ -144,31 +182,44 @@ class Window(Gtk.ApplicationWindow):
             self.nav[key] = item
 
         heading = box(style="playlist-caption")
-        heading.pack_start(label("ПЛЕЙЛИСТЫ", "nav-caption"), True, True, 0)
-        heading.pack_end(button("Новый плейлист", self.new_playlist, "icon-button", "list-add-symbolic"),
+        heading.pack_start(label(tr("ПЛЕЙЛИСТЫ"), "nav-caption"), True, True, 0)
+        heading.pack_end(button(tr("Новый плейлист"), self.new_playlist, "icon-button", "list-add-symbolic"),
                          False, False, 0)
         panel.pack_start(heading, False, False, 0)
         self.playlist_nav = box(True, style="playlist-nav")
         panel.pack_start(scroller(self.playlist_nav), True, True, 0)
-        panel.pack_start(button("Статистика", lambda: dialogs.show_statistics(self), "folder"), False, False, 2)
-        panel.pack_start(button("Темы оформления", lambda: dialogs.choose_theme(self), "folder"), False, False, 2)
-        panel.pack_start(button("Настройки", lambda: dialogs.show_settings(self), "folder"), False, False, 2)
-        add = button("+  Добавить папку", lambda: self.choose_files(True), "folder")
+        panel.pack_start(button(tr("Статистика"), lambda: dialogs.show_statistics(self), "folder"), False, False, 2)
+        panel.pack_start(button(tr("Темы оформления"), lambda: dialogs.choose_theme(self), "folder"), False, False, 2)
+        panel.pack_start(button(tr("Настройки"), lambda: dialogs.show_settings(self), "folder"), False, False, 2)
+        add = button(tr("+  Добавить папку"), lambda: self.choose_files(True), "folder")
         panel.pack_start(add, False, False, 2)
         return panel
 
     def main_panel(self):
         panel = box(True, style="main")
-        toolbar = box(spacing=12, style="toolbar")
-        self.page_title = label("Все треки", "page-title")
-        toolbar.pack_start(self.page_title, True, True, 0)
-        self.search = Gtk.SearchEntry(placeholder_text="Поиск музыки")
-        self.search.set_width_chars(17)
+        heading = Gtk.Overlay()
+        heading.get_style_context().add_class("collection-heading")
+        heading.add(LibraryBackdrop())
+        toolbar = box(spacing=10, style="toolbar")
+        mark = Gtk.Image.new_from_file(str(ASSETS / "mark.png"))
+        toolbar.pack_start(mark, False, False, 0)
+        titles = box(True, 4)
+        titles.set_valign(Gtk.Align.CENTER)
+        self.page_title = label(tr("Все треки"), "page-title")
+        self.count = label("", "collection-count")
+        titles.pack_start(self.page_title, False, False, 0)
+        titles.pack_start(self.count, False, False, 0)
+        toolbar.pack_start(titles, True, True, 0)
+        self.search = Gtk.SearchEntry(placeholder_text=tr("Поиск"))
+        self.search.set_width_chars(13)
+        self.search.set_valign(Gtk.Align.CENTER)
         self.search.connect("search-changed", lambda *_: self.rebuild())
         toolbar.pack_start(self.search, False, False, 0)
-        self.import_button = button("+  Файлы", self.choose_files, "secondary")
+        self.import_button = button(tr("+  Файлы"), self.choose_files, "secondary")
+        self.import_button.set_valign(Gtk.Align.CENTER)
         toolbar.pack_start(self.import_button, False, False, 0)
-        panel.pack_start(toolbar, False, False, 0)
+        heading.add_overlay(toolbar)
+        panel.pack_start(heading, False, False, 0)
 
         content = box(True, style="main-content")
         self.status = label("", "notice")
@@ -176,26 +227,18 @@ class Window(Gtk.ApplicationWindow):
         content.pack_start(self.status, False, False, 0)
         self.playlist_actions = box(spacing=7, style="playlist-actions")
         self.playlist_actions.set_no_show_all(True)
-        self.playlist_actions.pack_start(button("▶  Слушать", self.play_playlist, "accent"), False, False, 0)
-        self.playlist_actions.pack_start(button("Настроить", self.configure_playlist, "secondary"), False, False, 0)
-        self.playlist_actions.pack_start(button("Удалить", self.delete_playlist, "secondary"), False, False, 0)
+        self.playlist_actions.pack_start(button(tr("▶  Слушать"), self.play_playlist, "accent"), False, False, 0)
+        self.playlist_actions.pack_start(button(tr("Настроить"), self.configure_playlist, "secondary"), False, False, 0)
+        self.playlist_actions.pack_start(button(tr("Удалить"), self.delete_playlist, "secondary"), False, False, 0)
         for child in self.playlist_actions.get_children():
             child.show_all()
         content.pack_start(self.playlist_actions, False, False, 0)
 
         listing = box(True, 0, "listing")
-        title_line = box(style="listing-title")
-        self.list_title = label("Треки", "section-title")
-        title_line.pack_start(self.list_title, True, True, 0)
-        self.count = label("", "muted", 1)
-        title_line.pack_end(self.count, False, False, 0)
-        listing.pack_start(title_line, False, False, 0)
-        self.title_line = title_line
-
         self.table_head = box(spacing=10, style="table-head")
         self.table_head.pack_start(self.column(label("#", align=0.5), 26), False, False, 0)
-        self.table_head.pack_start(label("НАЗВАНИЕ"), True, True, 0)
-        self.table_head.pack_end(self.column(label("ВРЕМЯ", align=1), 118), False, False, 0)
+        self.table_head.pack_start(label(tr("НАЗВАНИЕ")), True, True, 0)
+        self.table_head.pack_end(self.column(label(tr("ВРЕМЯ"), align=1), 118), False, False, 0)
         listing.pack_start(self.table_head, False, False, 0)
 
         self.track_list = Gtk.ListBox(selection_mode=Gtk.SelectionMode.NONE)
@@ -216,15 +259,13 @@ class Window(Gtk.ApplicationWindow):
         card.set_no_show_all(True)
         copy = box(True, 9)
         copy.set_valign(Gtk.Align.CENTER)
-        mark = Gtk.Image.new_from_file(str(ASSETS / "icon.png"))
-        copy.pack_start(mark, False, False, 0)
-        copy.pack_start(label("Ваша музыка", "welcome-title", 0.5), False, False, 0)
-        copy.pack_start(label("Добавьте папку или аудиофайлы, чтобы начать слушать.", "welcome-note", 0.5),
+        copy.pack_start(label(tr("Ваша музыка"), "welcome-title", 0.5), False, False, 0)
+        copy.pack_start(label(tr("Добавьте папку или аудиофайлы, чтобы начать слушать."), "welcome-note", 0.5),
                         False, False, 0)
         actions = box(spacing=8)
         actions.set_halign(Gtk.Align.CENTER)
-        actions.pack_start(button("Добавить папку", lambda: self.choose_files(True), "accent"), False, False, 0)
-        actions.pack_start(button("Выбрать файлы", self.choose_files, "secondary"), False, False, 0)
+        actions.pack_start(button(tr("Добавить папку"), lambda: self.choose_files(True), "accent"), False, False, 0)
+        actions.pack_start(button(tr("Выбрать файлы"), self.choose_files, "secondary"), False, False, 0)
         copy.pack_start(actions, False, False, 8)
         card.pack_start(copy, True, True, 0)
         copy.show_all()
@@ -234,20 +275,20 @@ class Window(Gtk.ApplicationWindow):
         panel = box(True, 0, "details")
         panel.set_size_request(226, -1)
         heading = box(spacing=5)
-        heading.pack_start(label("Сейчас играет", "section-title"), True, True, 0)
+        heading.pack_start(label(tr("Сейчас играет"), "section-title"), True, True, 0)
         self.equalizer = label("", "equalizer", 1)
         heading.pack_end(self.equalizer, False, False, 0)
         panel.pack_start(heading, False, False, 0)
 
         self.artwork = box(True, style="artwork")
         panel.pack_start(self.artwork, False, False, 0)
-        self.now_title = label("Выберите трек", "now-title")
+        self.now_title = label(tr("Выберите трек"), "now-title")
         self.now_artist = label("", "muted")
         panel.pack_start(self.now_title, False, False, 0)
         panel.pack_start(self.now_artist, False, False, 0)
         panel.pack_start(Gtk.Separator(), False, False, 0)
         queue_head = box()
-        queue_head.pack_start(label("Далее", "section-title"), True, True, 0)
+        queue_head.pack_start(label(tr("Далее"), "section-title"), True, True, 0)
         self.queue_count = label("", "muted")
         queue_head.pack_end(self.queue_count, False, False, 0)
         panel.pack_start(queue_head, False, False, 0)
@@ -267,29 +308,29 @@ class Window(Gtk.ApplicationWindow):
         left.pack_start(self.mini_art, False, False, 0)
         titles = box(True, 3)
         titles.set_valign(Gtk.Align.CENTER)
-        self.mini_title = label("Выберите трек", "track-title")
+        self.mini_title = label(tr("Выберите трек"), "track-title")
         self.mini_artist = label("", "muted")
         titles.pack_start(self.mini_title, False, False, 0)
         titles.pack_start(self.mini_artist, False, False, 0)
         left.pack_start(titles, True, True, 0)
-        self.like_now = button("В избранное", self.like_current, "icon-button", "non-starred-symbolic")
+        self.like_now = button(tr("В избранное"), self.like_current, "icon-button", "non-starred-symbolic")
         left.pack_end(self.like_now, False, False, 0)
         panel.pack_start(left, False, False, 0)
 
         center = box(True, 7)
         controls = box(spacing=9)
         controls.set_halign(Gtk.Align.CENTER)
-        self.shuffle_button = button("Перемешать", self.player.toggle_shuffle, "icon-button",
+        self.shuffle_button = button(tr("Перемешать"), self.player.toggle_shuffle, "icon-button",
                                      "media-playlist-shuffle-symbolic")
-        self.play_button = button("Воспроизвести", self.player.toggle, "play",
+        self.play_button = button(tr("Воспроизвести"), self.player.toggle, "play",
                                   "media-playback-start-symbolic")
-        self.repeat_button = button("Повтор выключен", self.player.cycle_repeat, "icon-button",
+        self.repeat_button = button(tr("Повтор выключен"), self.player.cycle_repeat, "icon-button",
                                     "media-playlist-repeat-symbolic")
         for control in (
             self.shuffle_button,
-            button("Предыдущий трек", self.player.previous, "icon-button", "media-skip-backward-symbolic"),
+            button(tr("Предыдущий трек"), self.player.previous, "icon-button", "media-skip-backward-symbolic"),
             self.play_button,
-            button("Следующий трек", self.player.next, "icon-button", "media-skip-forward-symbolic"),
+            button(tr("Следующий трек"), self.player.next, "icon-button", "media-skip-forward-symbolic"),
             self.repeat_button,
         ):
             controls.pack_start(control, False, False, 0)
@@ -300,8 +341,8 @@ class Window(Gtk.ApplicationWindow):
         self.duration = label("0:00", "time")
         self.seek = Gtk.Scale.new_with_range(Gtk.Orientation.HORIZONTAL, 0, 1, 0.01)
         self.seek.set_draw_value(False)
-        self.seek.set_tooltip_text("Позиция воспроизведения")
-        self.seek.get_accessible().set_name("Позиция воспроизведения")
+        self.seek.set_tooltip_text(tr("Позиция воспроизведения"))
+        self.seek.get_accessible().set_name(tr("Позиция воспроизведения"))
         self.seek.connect("button-press-event", self.begin_seek)
         self.seek.connect_after("button-release-event", self.finish_seek)
         self.seek.connect("value-changed", self.seek_changed)
@@ -313,16 +354,15 @@ class Window(Gtk.ApplicationWindow):
 
         right = box(spacing=8)
         right.set_size_request(154, -1)
-        self.volume_button = button("Выключить звук", self.mute, "icon-button", "audio-volume-high-symbolic")
+        self.volume_button = button(tr("Выключить звук"), self.mute, "icon-button", "audio-volume-high-symbolic")
         right.pack_start(self.volume_button, False, False, 0)
         self.volume = Gtk.Scale.new_with_range(Gtk.Orientation.HORIZONTAL, 0, 100, 1)
         self.volume.set_draw_value(False)
-        self.volume.get_accessible().set_name("Громкость")
+        self.volume.get_accessible().set_name(tr("Громкость"))
         self.volume.set_value(round(self.player.volume * 100))
         self.volume.connect("value-changed", self.volume_changed)
         right.pack_start(self.volume, True, True, 0)
         panel.pack_start(right, False, False, 0)
-        self.before_mute = .75
         self.volume_changed(self.volume)
         return panel
 
@@ -383,11 +423,11 @@ class Window(Gtk.ApplicationWindow):
     def track_menu(self, track):
         popup = Gtk.Menu()
         actions = [
-            ("Редактировать трек", lambda: self.edit_track(track)),
-            ("Добавить в плейлист…", lambda: self.add_to_playlist(track)),
+            (tr("Редактировать трек"), lambda: self.edit_track(track)),
+            (tr("Добавить в плейлист…"), lambda: self.add_to_playlist(track)),
         ]
         if isinstance(self.view, int):
-            actions.append(("Убрать из плейлиста", lambda: self.remove_from_playlist(track)))
+            actions.append((tr("Убрать из плейлиста"), lambda: self.remove_from_playlist(track)))
         for caption, action in actions:
             item = Gtk.MenuItem(label=caption)
             item.connect("activate", lambda _, callback=action: callback())
@@ -395,7 +435,7 @@ class Window(Gtk.ApplicationWindow):
         popup.show_all()
         control = Gtk.MenuButton(label="⋯", popup=popup)
         control.get_style_context().add_class("favorite")
-        control.get_accessible().set_name("Действия с треком")
+        control.get_accessible().set_name(tr("Действия с треком"))
         return control
 
     def add_to_playlist(self, track):
@@ -404,7 +444,7 @@ class Window(Gtk.ApplicationWindow):
             added = self.library.add_to_playlist(playlist, track)
             self.update_playlist_nav()
             self.rebuild()
-            self.set_status("Трек добавлен в плейлист." if added else "Трек уже есть в плейлисте.")
+            self.set_status(tr("Трек добавлен в плейлист.") if added else tr("Трек уже есть в плейлисте."))
 
     def remove_from_playlist(self, track):
         self.library.remove_from_playlist(self.view, track)
@@ -425,24 +465,23 @@ class Window(Gtk.ApplicationWindow):
 
     def rebuild(self):
         query = self.search.get_text().strip()
-        names = {"all": "Все треки", "favorites": "Избранное"} | self.playlists
-        self.page_title.set_text(names.get(self.view, "Все треки"))
+        names = {"all": tr("Все треки"), "favorites": tr("Избранное")} | self.playlists
+        title = tr("Результаты поиска") if query else names.get(self.view, tr("Все треки"))
+        self.page_title.set_text(title)
         self.playlist_actions.set_visible(isinstance(self.view, int))
         for key, nav in self.nav.items():
             active(nav, key == self.view)
         self.visible = self.library.browse(self.tracks, self.likes, self.view, query)
-        self.list_title.set_text("Результаты поиска" if query else "Треки")
-        self.count.set_text(f"{len(self.visible)} в списке")
+        self.count.set_text(tr('{count} в списке').format(count=len(self.visible)))
         self.table_head.set_visible(bool(self.visible))
         self.empty.set_text(
-            "Ничего не найдено" if query else
-            "Нажмите звёздочку рядом с треком, чтобы добавить его сюда." if self.view == "favorites" else
-            "Добавьте треки через меню ⋯ в медиатеке." if isinstance(self.view, int) else
-            "Добавьте аудиофайлы или папку с музыкой."
+            tr("Ничего не найдено") if query else
+            tr("Нажмите звёздочку рядом с треком, чтобы добавить его сюда.") if self.view == "favorites" else
+            tr("Добавьте треки через меню ⋯ в медиатеке.") if isinstance(self.view, int) else
+            tr("Добавьте аудиофайлы или папку с музыкой.")
         )
         new_library = self.view == "all" and not query and not self.tracks
         self.welcome.set_visible(new_library)
-        self.title_line.set_visible(not new_library)
         self.empty.set_visible(not self.visible and not new_library)
         for row in self.track_list.get_children():
             self.track_list.remove(row)
@@ -464,10 +503,10 @@ class Window(Gtk.ApplicationWindow):
         names = box(True, 2)
         names.set_valign(Gtk.Align.CENTER)
         names.pack_start(label(track.title, "track-title"), False, False, 0)
-        names.pack_start(label(track.artist, "muted"), False, False, 0)
+        names.pack_start(label(track.display_artist, "muted"), False, False, 0)
         line.pack_start(names, True, True, 0)
         liked = track.path in self.likes
-        star = button("Убрать из избранного" if liked else "В избранное",
+        star = button(tr("Убрать из избранного") if liked else tr("В избранное"),
                       lambda: self.like(track), "favorite", "starred-symbolic" if liked else "non-starred-symbolic")
         active(star, liked)
         line.pack_start(star, False, False, 0)
@@ -505,18 +544,18 @@ class Window(Gtk.ApplicationWindow):
                 host.pack_start(cover(track, size, artwork), True, True, 0)
                 host.show_all()
             for title in (self.now_title, self.mini_title):
-                title.set_text(track.title if track else "Выберите трек")
+                title.set_text(track.title if track else tr("Выберите трек"))
                 title.set_tooltip_text(track.title if track else None)
             for artist in (self.now_artist, self.mini_artist):
-                artist.set_text(track.artist if track else "")
+                artist.set_text(track.display_artist if track else "")
         self.refresh_like()
         set_icon(self.play_button, "media-playback-pause-symbolic" if self.player.playing else
-                 "media-playback-start-symbolic", "Пауза" if self.player.playing else "Воспроизвести")
+                 "media-playback-start-symbolic", tr("Пауза") if self.player.playing else tr("Воспроизвести"))
         active(self.shuffle_button, self.player.shuffle)
         repeat = self.player.repeat
         set_icon(self.repeat_button, "media-playlist-repeat-song-symbolic" if repeat == "one" else
                  "media-playlist-repeat-symbolic",
-                 {"off": "Повтор выключен", "all": "Повтор очереди", "one": "Повтор трека"}[repeat])
+                 {"off": tr("Повтор выключен"), "all": tr("Повтор очереди"), "one": tr("Повтор трека")}[repeat])
         active(self.repeat_button, repeat != "off")
         self.play_button.set_sensitive(track is not None)
         self.highlight_rows()
@@ -533,13 +572,13 @@ class Window(Gtk.ApplicationWindow):
                 names = box(True, 2)
                 names.set_valign(Gtk.Align.CENTER)
                 names.pack_start(label(item.title, "queue-title"), False, False, 0)
-                names.pack_start(label(item.artist, "muted"), False, False, 0)
+                names.pack_start(label(item.display_artist, "muted"), False, False, 0)
                 row.pack_start(names, True, True, 0)
                 self.queue_list.pack_start(row, False, False, 0)
             if len(upcoming) > 5:
-                self.queue_list.pack_start(label(f"Ещё в очереди: {len(upcoming) - 5}", "muted"), False, False, 0)
+                self.queue_list.pack_start(label(tr('Ещё в очереди: {count}').format(count=len(upcoming) - 5), "muted"), False, False, 0)
             if not upcoming:
-                self.queue_list.pack_start(label("Очередь пуста", "muted"), False, False, 0)
+                self.queue_list.pack_start(label(tr("Очередь пуста"), "muted"), False, False, 0)
             self.queue_list.show_all()
         self.revision = self.player.revision
 
@@ -558,7 +597,7 @@ class Window(Gtk.ApplicationWindow):
         liked = bool(track and track.path in self.likes)
         self.like_now.set_sensitive(track is not None)
         set_icon(self.like_now, "starred-symbolic" if liked else "non-starred-symbolic",
-                 "Убрать из избранного" if liked else "В избранное")
+                 tr("Убрать из избранного") if liked else tr("В избранное"))
         active(self.like_now, liked)
 
     def begin_seek(self, *_):
@@ -579,7 +618,7 @@ class Window(Gtk.ApplicationWindow):
         self.player.set_volume(volume / 100)
         icon = "muted" if volume == 0 else "low" if volume < 35 else "medium" if volume < 70 else "high"
         set_icon(self.volume_button, f"audio-volume-{icon}-symbolic",
-                 "Включить звук" if volume == 0 else "Выключить звук")
+                 tr("Включить звук") if volume == 0 else tr("Выключить звук"))
 
     def mute(self):
         if self.player.volume:
@@ -668,12 +707,12 @@ class Window(Gtk.ApplicationWindow):
         if self.importing:
             return
         action = Gtk.FileChooserAction.SELECT_FOLDER if folder else Gtk.FileChooserAction.OPEN
-        dialog = Gtk.FileChooserNative.new("Выберите папку" if folder else "Выберите аудиофайлы",
-                                           self, action, "Добавить", "Отмена")
+        dialog = Gtk.FileChooserNative.new(tr("Выберите папку") if folder else tr("Выберите аудиофайлы"),
+                                           self, action, tr("Добавить"), tr("Отмена"))
         dialog.set_select_multiple(True)
         if not folder:
             audio = Gtk.FileFilter()
-            audio.set_name("Аудиофайлы")
+            audio.set_name(tr("Аудиофайлы"))
             for extension in sorted(FORMATS):
                 audio.add_pattern("*" + extension)
                 audio.add_pattern("*" + extension.upper())
@@ -683,7 +722,7 @@ class Window(Gtk.ApplicationWindow):
         dialog.destroy()
         if response == Gtk.ResponseType.ACCEPT and paths:
             self.importing = True
-            self.set_status("Читаем аудиофайлы…")
+            self.set_status(tr("Читаем аудиофайлы…"))
             job = self.executor.submit(scan, paths, [track.path for track in self.tracks])
             job.add_done_callback(lambda future: GLib.idle_add(self.finish_import, future))
 
@@ -694,16 +733,16 @@ class Window(Gtk.ApplicationWindow):
         try:
             tracks, failed = job.result()
         except OSError as error:
-            self.set_status(f"Не удалось прочитать папку · {error}")
+            self.set_status(tr('Не удалось прочитать папку · {error}').format(error=error))
             return GLib.SOURCE_REMOVE
         self.library.add(tracks)
         self.tracks = self.library.all()
         self.player.prime(self.tracks)
         if tracks:
             self.select_view("all")
-        message = f"Добавлено треков: {len(tracks)}" if tracks else "Новых аудиофайлов нет"
+        message = tr('Добавлено треков: {count}').format(count=len(tracks)) if tracks else tr("Новых аудиофайлов нет")
         if failed:
-            message += f" · Ошибок чтения: {len(failed)}"
+            message += tr(' · Ошибок чтения: {count}').format(count=len(failed))
         self.set_status(message)
         return GLib.SOURCE_REMOVE
 
@@ -711,6 +750,10 @@ class Window(Gtk.ApplicationWindow):
         self.details_scroll.set_visible(allocation.width >= 1015)
 
     def key_pressed(self, _, event):
+        if self.startup:
+            if event.keyval == Gdk.KEY_Escape:
+                self.startup.dismiss()
+            return True
         control = event.state & Gdk.ModifierType.CONTROL_MASK
         if control and event.keyval == Gdk.KEY_f:
             self.search.grab_focus()
@@ -733,7 +776,7 @@ class Window(Gtk.ApplicationWindow):
 
 def run(library, player):
     if not Gtk.init_check()[0]:
-        raise RuntimeError("Графическая сессия недоступна. Запустите aurelin --tui в терминале.")
+        raise RuntimeError(tr("Графическая сессия недоступна. Запустите aurelin --tui в терминале."))
     player.enable_spectrum()
     GLib.set_application_name("Aurelin")
     app = Gtk.Application(application_id="io.github.festw099.Aurelin", flags=Gio.ApplicationFlags.NON_UNIQUE)

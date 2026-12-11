@@ -20,7 +20,7 @@ install -m 644 "$root/LICENSE" "$stage/usr/share/doc/aurelin/copyright"
 
 cat >"$stage/DEBIAN/control" <<'EOF'
 Package: aurelin
-Version: 0.3.1
+Version: 0.4.0
 Section: sound
 Priority: optional
 Architecture: all
@@ -33,4 +33,4 @@ Description: Aurelin local music player
  Play local audio in a GTK window or an interactive terminal.
 EOF
 
-dpkg-deb --build --root-owner-group "$stage" "$root/dist/aurelin_0.3.1_all.deb"
+dpkg-deb --build --root-owner-group "$stage" "$root/dist/aurelin_0.4.0_all.deb"

@@ -2,6 +2,7 @@
 
 from math import sin
 
+from .i18n import LANGUAGES, translate as tr
 from .artwork import blur_background, import_cover, import_image
 from .bar_preferences import Appearance, STYLES
 from .library import ASSETS, DEFAULT_PLAYLIST_ICON, PLAYLIST_ICONS
@@ -18,11 +19,11 @@ def dialog(window, title, size=440, save=True):
     modal.get_style_context().add_class("dialog-shell")
     modal.set_default_size(size, -1)
     if save:
-        modal.add_button("Отмена", Gtk.ResponseType.CANCEL)
-        modal.add_button("Сохранить", Gtk.ResponseType.OK)
+        modal.add_button(tr("Отмена"), Gtk.ResponseType.CANCEL)
+        modal.add_button(tr("Сохранить"), Gtk.ResponseType.OK)
         modal.set_default_response(Gtk.ResponseType.OK)
     else:
-        modal.add_button("Закрыть", Gtk.ResponseType.CLOSE)
+        modal.add_button(tr("Закрыть"), Gtk.ResponseType.CLOSE)
     body = box(True, 12)
     body.set_border_width(18)
     body.pack_start(label(title, "dialog-title"), False, False, 0)
@@ -57,8 +58,8 @@ def confirm_form(modal, body, save):
 
 def name_playlist(window, playlist=None):
     names = window.library.playlists()
-    modal, body = dialog(window, "Новый плейлист" if playlist is None else "Настроить плейлист")
-    name = field(body, "Название", names.get(playlist, ""))
+    modal, body = dialog(window, tr("Новый плейлист") if playlist is None else tr("Настроить плейлист"))
+    name = field(body, tr("Название"), names.get(playlist, ""))
     model = Gtk.ListStore(str, str)
     picker = Gtk.ComboBox(model=model, id_column=0)
     icon_renderer = Gtk.CellRendererPixbuf()
@@ -68,10 +69,10 @@ def name_playlist(window, playlist=None):
     picker.pack_start(caption, True)
     picker.add_attribute(caption, "text", 1)
     for icon, title in PLAYLIST_ICONS.items():
-        model.append((icon, title))
+        model.append((icon, tr(title)))
     picker.set_active_id(window.library.playlist_icons().get(playlist, DEFAULT_PLAYLIST_ICON))
-    picker.get_accessible().set_name("Иконка плейлиста")
-    body.pack_start(label("Иконка", "dialog-note"), False, False, 0)
+    picker.get_accessible().set_name(tr("Иконка плейлиста"))
+    body.pack_start(label(tr("Иконка"), "dialog-note"), False, False, 0)
     body.pack_start(picker, False, False, 0)
     name.grab_focus()
     return confirm_form(modal, body, lambda: window.library.save_playlist(
@@ -82,10 +83,11 @@ def name_playlist(window, playlist=None):
 def confirm_delete(window, name):
     prompt = Gtk.MessageDialog(
         transient_for=window, modal=True, message_type=Gtk.MessageType.QUESTION,
-        buttons=Gtk.ButtonsType.CANCEL, text=f"Удалить плейлист «{name}»?",
+        buttons=Gtk.ButtonsType.NONE, text=tr('Удалить плейлист «{name}»?').format(name=name),
     )
-    prompt.format_secondary_text("Треки останутся в медиатеке.")
-    prompt.add_button("Удалить", Gtk.ResponseType.ACCEPT)
+    prompt.format_secondary_text(tr("Треки останутся в медиатеке."))
+    prompt.add_button(tr("Отмена"), Gtk.ResponseType.CANCEL)
+    prompt.add_button(tr("Удалить"), Gtk.ResponseType.ACCEPT)
     try:
         return prompt.run() == Gtk.ResponseType.ACCEPT
     finally:
@@ -96,8 +98,8 @@ def choose_playlist(window, track):
     playlists = window.library.playlists()
     if not playlists:
         return name_playlist(window)
-    modal, body = dialog(window, "Добавить в плейлист")
-    modal.add_button("Новый плейлист", Gtk.ResponseType.APPLY)
+    modal, body = dialog(window, tr("Добавить в плейлист"))
+    modal.add_button(tr("Новый плейлист"), Gtk.ResponseType.APPLY)
     body.pack_start(label(track.title, "dialog-note"), False, False, 0)
     choices = Gtk.ComboBoxText()
     for key, name in playlists.items():
@@ -116,9 +118,9 @@ def choose_playlist(window, track):
 
 
 def image_picker(parent, title):
-    picker = Gtk.FileChooserNative.new(title, parent, Gtk.FileChooserAction.OPEN, "Выбрать", "Отмена")
+    picker = Gtk.FileChooserNative.new(title, parent, Gtk.FileChooserAction.OPEN, tr("Выбрать"), tr("Отмена"))
     images = Gtk.FileFilter()
-    images.set_name("Изображения")
+    images.set_name(tr("Изображения"))
     images.add_pixbuf_formats()
     picker.add_filter(images)
     response = picker.run()
@@ -128,14 +130,14 @@ def image_picker(parent, title):
 
 
 def edit_track(window, track):
-    modal, body = dialog(window, "Редактировать трек")
-    title = field(body, "Название", track.title, "Исходное название")
+    modal, body = dialog(window, tr("Редактировать трек"))
+    title = field(body, tr("Название"), track.title, tr("Исходное название"))
     cover_path = track.cover
-    photo_label = label("Своя обложка" if cover_path else "Исходная обложка", "dialog-note")
+    photo_label = label(tr("Своя обложка") if cover_path else tr("Исходная обложка"), "dialog-note")
 
     def choose_cover():
         nonlocal cover_path
-        filename = image_picker(modal, "Выберите обложку")
+        filename = image_picker(modal, tr("Выберите обложку"))
         if filename:
             cover_path = filename
             photo_label.set_text(cover_path.rsplit("/", 1)[-1])
@@ -143,12 +145,12 @@ def edit_track(window, track):
     def reset_cover():
         nonlocal cover_path
         cover_path = ""
-        photo_label.set_text("Исходная обложка")
+        photo_label.set_text(tr("Исходная обложка"))
 
     body.pack_start(photo_label, False, False, 0)
     actions = box(spacing=8)
-    actions.pack_start(button("Выбрать изображение", choose_cover), False, False, 0)
-    actions.pack_start(button("Сбросить обложку", reset_cover), False, False, 0)
+    actions.pack_start(button(tr("Выбрать изображение"), choose_cover), False, False, 0)
+    actions.pack_start(button(tr("Сбросить обложку"), reset_cover), False, False, 0)
     body.pack_start(actions, False, False, 0)
 
     def save():
@@ -160,12 +162,22 @@ def edit_track(window, track):
 
 
 def show_settings(window):
-    modal, body = dialog(window, "Настройки", 450, save=False)
-    modal.add_button("Внешний вид мини-плеера", Gtk.ResponseType.APPLY)
+    modal, body = dialog(window, tr("Настройки"), 450, save=False)
+    modal.add_button(tr("Внешний вид мини-плеера"), Gtk.ResponseType.APPLY)
+    language = Gtk.ComboBoxText()
+    language_label = Gtk.Label(label=tr("Язык интерфейса"), xalign=0, mnemonic_widget=language)
+    language.get_accessible().set_name(language_label.get_text())
+    for code, name in LANGUAGES.items():
+        language.append(code, name)
+    language.set_active_id(window.language)
+    language_row = box(spacing=16)
+    language_row.pack_start(language_label, True, True, 0)
+    language_row.pack_end(language, False, False, 0)
+    body.pack_start(language_row, False, False, 0)
     for caption, setting, default, apply in (
-        ("Мини-плеер поверх окон", "mini_player", "on", window.apply_mini_player),
-        ("Зафиксировать положение мини-плеера", "mini_locked", "on", window.apply_mini_lock),
-        ("Анимации воспроизведения и переходов", "motion", "on", window.apply_motion),
+        (tr("Мини-плеер поверх окон"), "mini_player", "on", window.apply_mini_player),
+        (tr("Зафиксировать положение мини-плеера"), "mini_locked", "on", window.apply_mini_lock),
+        (tr("Анимации воспроизведения и переходов"), "motion", "on", window.apply_motion),
     ):
         toggle = Gtk.CheckButton(label=caption, active=window.library.setting(setting, default) == "on")
 
@@ -175,16 +187,19 @@ def show_settings(window):
 
         toggle.connect("toggled", changed)
         body.pack_start(toggle, False, False, 0)
-    hint = Gtk.Label(label="В разблокированном режиме перетащите плеер за обложку или название.",
+    hint = Gtk.Label(label=tr("В разблокированном режиме перетащите плеер за обложку или название."),
                      xalign=0, wrap=True)
     hint.get_style_context().add_class("dialog-note")
     body.pack_start(hint, False, False, 0)
-    reset = button("Вернуть в правый нижний угол", window.reset_mini_position)
+    reset = button(tr("Вернуть в правый нижний угол"), window.reset_mini_position)
     reset.set_halign(Gtk.Align.START)
     body.pack_start(reset, False, False, 0)
     modal.show_all()
     response = modal.run()
+    selected_language = language.get_active_id()
     modal.destroy()
+    if selected_language != window.language:
+        window.change_language(selected_language)
     if response == Gtk.ResponseType.APPLY:
         bar_appearance(window)
 
@@ -206,24 +221,24 @@ def slider(body, title, current, minimum, maximum, unit):
 
 def bar_appearance(window):
     current = window.mini_appearance
-    modal, body = dialog(window, "Внешний вид мини-плеера", 634)
+    modal, body = dialog(window, tr("Внешний вид мини-плеера"), 634)
     picker = Gtk.ComboBoxText()
     for key, title in STYLES.items():
-        picker.append(key, title)
+        picker.append(key, tr(title))
     picker.set_active_id(current.style)
-    picker.get_accessible().set_name("Визуализация")
+    picker.get_accessible().set_name(tr("Визуализация"))
     line = box(spacing=10)
-    caption = label("Визуализация")
+    caption = label(tr("Визуализация"))
     caption.set_size_request(158, -1)
     line.pack_start(caption, False, False, 0)
     line.pack_start(picker, True, True, 0)
     body.pack_start(line, False, False, 0)
 
-    width = slider(body, "Ширина", current.width, 320, 540, " px")
-    cover_size = slider(body, "Размер обложки", current.cover, 32, 72, " px")
-    radius = slider(body, "Скругление", current.radius, 0, 32, " px")
-    opacity = slider(body, "Непрозрачность фона", current.opacity, 55, 100, "%")
-    progress = Gtk.CheckButton(label="Показывать прогресс трека", active=current.progress)
+    width = slider(body, tr("Ширина"), current.width, 320, 540, " px")
+    cover_size = slider(body, tr("Размер обложки"), current.cover, 32, 72, " px")
+    radius = slider(body, tr("Скругление"), current.radius, 0, 32, " px")
+    opacity = slider(body, tr("Непрозрачность фона"), current.opacity, 55, 100, "%")
+    progress = Gtk.CheckButton(label=tr("Показывать прогресс трека"), active=current.progress)
     body.pack_start(progress, False, False, 0)
 
     preview_surface = box(True, style="bar-preview-surface")
@@ -239,7 +254,7 @@ def bar_appearance(window):
     names = box(True, 3)
     names.set_valign(Gtk.Align.CENTER)
     names.pack_start(label("Aurelin", "mini-title"), False, False, 0)
-    names.pack_start(label("Предпросмотр", "muted"), False, False, 0)
+    names.pack_start(label(tr("Предпросмотр"), "muted"), False, False, 0)
     preview_row.pack_start(names, True, True, 0)
     visualization = Visualizer(current.style)
     visualization.set_valign(Gtk.Align.CENTER)
@@ -290,12 +305,12 @@ def bar_appearance(window):
 
 
 def choose_theme(window):
-    modal, body = dialog(window, "Темы оформления", 470, save=False)
-    modal.add_button("Своя тема", Gtk.ResponseType.APPLY)
+    modal, body = dialog(window, tr("Темы оформления"), 470, save=False)
+    modal.add_button(tr("Своя тема"), Gtk.ResponseType.APPLY)
     name, _ = themes.selection(window.library)
     choices = Gtk.ComboBoxText()
     for item in themes.available(window.library):
-        choices.append(item, item)
+        choices.append(item, themes.display_name(item))
     choices.set_active_id(name)
 
     def apply(widget):
@@ -313,10 +328,11 @@ def choose_theme(window):
 
 def custom_theme(window):
     current, colors = themes.selection(window.library)
-    modal, body = dialog(window, "Своя тема")
-    name = field(body, "Название", "" if current in themes.BUILTINS else current, "Например, Лунный свет")
+    modal, body = dialog(window, tr("Своя тема"))
+    name = field(body, tr("Название"), "" if current in themes.BUILTINS else current, tr("Например, Лунный свет"))
     inputs = []
     for caption, color in zip(themes.COLOR_NAMES, colors):
+        caption = tr(caption)
         line = box(spacing=10)
         value = Gdk.RGBA()
         value.parse(color)
@@ -330,11 +346,11 @@ def custom_theme(window):
 
     options = themes.effects_for(window.library, current)
     filename = options.background
-    backdrop = label("Фоновое изображение выбрано" if filename else "Фон из цветов темы", "dialog-note")
+    backdrop = label(tr("Фоновое изображение выбрано") if filename else tr("Фон из цветов темы"), "dialog-note")
 
     def choose_background():
         nonlocal filename
-        selected = image_picker(modal, "Выберите фоновое изображение")
+        selected = image_picker(modal, tr("Выберите фоновое изображение"))
         if selected:
             filename = selected
             backdrop.set_text(filename.rsplit("/", 1)[-1])
@@ -342,16 +358,16 @@ def custom_theme(window):
     def clear_background():
         nonlocal filename
         filename = ""
-        backdrop.set_text("Фон из цветов темы")
+        backdrop.set_text(tr("Фон из цветов темы"))
 
     body.pack_start(backdrop, False, False, 0)
     background_actions = box(spacing=8)
-    background_actions.pack_start(button("Выбрать изображение", choose_background), False, False, 0)
-    background_actions.pack_start(button("Сбросить фон", clear_background), False, False, 0)
+    background_actions.pack_start(button(tr("Выбрать изображение"), choose_background), False, False, 0)
+    background_actions.pack_start(button(tr("Сбросить фон"), clear_background), False, False, 0)
     body.pack_start(background_actions, False, False, 0)
 
-    blur = slider(body, "Размытие фона", options.blur, 0, 30, " px")
-    glass = slider(body, "Стеклянность", options.glass, 0, 100, "%")
+    blur = slider(body, tr("Размытие фона"), options.blur, 0, 30, " px")
+    glass = slider(body, tr("Стеклянность"), options.glass, 0, 100, "%")
 
     def save():
         colors = []
@@ -372,10 +388,10 @@ def custom_theme(window):
 
 
 def show_statistics(window):
-    modal, body = dialog(window, "Статистика прослушивания", 620, save=False)
+    modal, body = dialog(window, tr("Статистика прослушивания"), 620, save=False)
     period = Gtk.ComboBoxText()
-    for key, title in (("all", "За всё время"), ("7", "Последние 7 дней"), ("30", "Последние 30 дней")):
-        period.append(key, title)
+    for key, title in (("all", tr("За всё время")), ("7", tr("Последние 7 дней")), ("30", tr("Последние 30 дней"))):
+        period.append(key, tr(title))
     period.set_active_id("all")
     period.set_halign(Gtk.Align.START)
     body.pack_start(period, False, False, 0)
@@ -391,14 +407,14 @@ def show_statistics(window):
         data = summary(window.library, None if key == "all" else int(key))
         cards = box(spacing=8)
         cards.set_homogeneous(True)
-        for value, name in ((elapsed_label(data["seconds"]), "Время"), (str(data["plays"]), "Запуски"),
-                            (str(data["tracks"]), "Треки"), (str(data["days"]), "Активные дни")):
+        for value, name in ((elapsed_label(data["seconds"]), tr("Время")), (str(data["plays"]), tr("Запуски")),
+                            (str(data["tracks"]), tr("Треки")), (str(data["days"]), tr("Активные дни"))):
             card = box(True, 5, "card")
             card.pack_start(label(value, "stat-value"), False, False, 0)
             card.pack_start(label(name, "dialog-note"), False, False, 0)
             cards.pack_start(card, True, True, 0)
         results.pack_start(cards, False, False, 0)
-        results.pack_start(label("По часам суток", "section-title"), False, False, 0)
+        results.pack_start(label(tr("По часам суток"), "section-title"), False, False, 0)
         chart = box(spacing=4)
         chart.set_homogeneous(True)
         top = max(max(data["hours"]), 1)
@@ -417,15 +433,15 @@ def show_statistics(window):
         for text in ("00:00", "04:00", "08:00", "12:00", "16:00", "20:00"):
             ticks.pack_start(label(text, "dialog-note"), True, True, 0)
         results.pack_start(ticks, False, False, 0)
-        results.pack_start(label("Чаще всего", "section-title"), False, False, 0)
+        results.pack_start(label(tr("Чаще всего"), "section-title"), False, False, 0)
         names = {track.key: track.title for track in window.library.all()}
         for track, (seconds, plays) in data["top"][:5]:
             row = box(spacing=8)
             row.pack_start(label(names.get(track, track.rsplit("/", 1)[-1])), True, True, 0)
-            row.pack_end(label(f"{plays} запусков · {elapsed_label(seconds)}", "dialog-note"), False, False, 0)
+            row.pack_end(label(tr('{plays} запусков · {duration}').format(plays=plays, duration=elapsed_label(seconds)), "dialog-note"), False, False, 0)
             results.pack_start(row, False, False, 0)
         if not data["top"]:
-            results.pack_start(label("Здесь появятся треки после прослушивания.", "dialog-note"), False, False, 0)
+            results.pack_start(label(tr("Здесь появятся треки после прослушивания."), "dialog-note"), False, False, 0)
         results.show_all()
 
     fill()

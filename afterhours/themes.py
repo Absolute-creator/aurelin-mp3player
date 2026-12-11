@@ -4,6 +4,8 @@ from dataclasses import dataclass
 from pathlib import Path
 import re
 
+from .i18n import translate as tr
+
 DEFAULT = "Aurelin"
 BUILTINS = {
     DEFAULT: ("#111110", "#f7f6ef", "#ffdc38", "#d9b945"),
@@ -49,6 +51,10 @@ def available(library):
     return BUILTINS | library.themes()
 
 
+def display_name(name):
+    return tr(name) if name in BUILTINS else name
+
+
 def selection(library):
     name = library.setting("theme", DEFAULT)
     colors = available(library).get(name)
@@ -58,9 +64,9 @@ def selection(library):
 def save(library, name, colors, effects=None):
     name = name.strip()
     if not name or len(name) > 40 or name.casefold() in {item.casefold() for item in BUILTINS}:
-        raise ValueError("Введите новое название темы длиной до 40 символов.")
+        raise ValueError(tr("Введите новое название темы длиной до 40 символов."))
     if len(colors) != len(COLOR_NAMES) or any(not re.fullmatch(r"#[0-9a-fA-F]{6}", color) for color in colors):
-        raise ValueError("Укажите четыре цвета в формате #RRGGBB.")
+        raise ValueError(tr("Укажите четыре цвета в формате #RRGGBB."))
     options = (effects.background, effects.blurred, effects.blur, effects.glass) if effects else None
     library.save_theme(name, [color.lower() for color in colors], options)
 

@@ -7,19 +7,21 @@ import gi
 gi.require_version("Gst", "1.0")
 from gi.repository import Gst
 
+from .i18n import translate as tr
+
 
 class Player:
     def __init__(self, track=None, volume=0.75, audio_sink=None, listening=None):
         Gst.init(None)
         self.pipeline = Gst.ElementFactory.make("playbin", "aurelin-player")
         if self.pipeline is None:
-            raise RuntimeError("Установите gstreamer1.0-plugins-base.")
+            raise RuntimeError(tr("Установите gstreamer1.0-plugins-base."))
         self.pipeline.set_property("flags", 2)  # Audio only, including for files with cover art.
         self.auto_sink = None
         if audio_sink is None:
             self.auto_sink = Gst.ElementFactory.make("autoaudiosink")
             if self.auto_sink is None:
-                raise RuntimeError("Установите gstreamer1.0-plugins-good для вывода звука.")
+                raise RuntimeError(tr("Установите gstreamer1.0-plugins-good для вывода звука."))
             audio_sink = self.auto_sink
         self.pipeline.set_property("audio-sink", audio_sink)
         self.bus = self.pipeline.get_bus()
@@ -197,7 +199,7 @@ class Player:
             message = self.bus.pop_filtered(mask)
         if message is None:
             if self._using_dummy_sink():
-                self.error = "GStreamer не нашёл устройство вывода звука."
+                self.error = tr("GStreamer не нашёл устройство вывода звука.")
                 self._stop()
                 self.revision += 1
             else:
@@ -207,7 +209,7 @@ class Player:
             self.next(automatic=True)
         else:
             error, _ = message.parse_error()
-            self.error = f"Ошибка воспроизведения · {error.message}"
+            self.error = tr('Ошибка воспроизведения · {error}').format(error=error.message)
             self._stop()
             self.revision += 1
 

@@ -11,6 +11,8 @@ import gi
 gi.require_version("GdkPixbuf", "2.0")
 from gi.repository import GdkPixbuf, GLib
 
+from .i18n import translate as tr
+
 
 def store_image(directory, data, name=None):
     directory.mkdir(exist_ok=True, parents=True)
@@ -29,16 +31,16 @@ def store_image(directory, data, name=None):
 def import_image(directory, filename, size):
     filename = Path(filename).expanduser().resolve()
     if not filename.is_file() or filename.stat().st_size > 20 * 1024 * 1024:
-        raise ValueError("Выберите изображение размером до 20 МБ.")
+        raise ValueError(tr("Выберите изображение размером до 20 МБ."))
     try:
         info, width, height = GdkPixbuf.Pixbuf.get_file_info(str(filename))
         if not info or not (0 < width * height <= 40_000_000):
-            raise ValueError("Не удалось прочитать изображение или оно слишком большое.")
+            raise ValueError(tr("Не удалось прочитать изображение или оно слишком большое."))
         pixbuf = GdkPixbuf.Pixbuf.new_from_file_at_scale(str(filename), size, size, True)
         pixbuf = pixbuf.apply_embedded_orientation()
         _, data = pixbuf.save_to_bufferv("png", [], [])
     except GLib.Error as error:
-        raise ValueError("Не удалось открыть это изображение.") from error
+        raise ValueError(tr("Не удалось открыть это изображение.")) from error
     return store_image(directory, data)
 
 
@@ -60,7 +62,7 @@ def blur_background(filename, blur):
             capture_output=True, check=True, timeout=15,
         ).stdout
     except (OSError, subprocess.SubprocessError) as error:
-        raise ValueError("Не удалось размыть фоновое изображение.") from error
+        raise ValueError(tr("Не удалось размыть фоновое изображение.")) from error
     return store_image(source.parent, data, name)
 
 

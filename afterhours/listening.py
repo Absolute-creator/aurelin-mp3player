@@ -4,6 +4,8 @@ from collections import defaultdict
 from datetime import datetime, timedelta
 from time import monotonic, time
 
+from .i18n import translate as tr
+
 
 def local_hour(timestamp):
     local = datetime.fromtimestamp(timestamp)
@@ -76,7 +78,7 @@ def elapsed_label(seconds):
     hours, leftover = divmod(seconds, 3600)
     minutes, leftover = divmod(leftover, 60)
     if hours:
-        return f"{hours} ч {minutes:02} мин"
+        return tr('{hours} ч {minutes:02} мин').format(hours=hours, minutes=minutes)
     if minutes:
-        return f"{minutes} мин {leftover:02} с"
-    return f"{leftover} с"
+        return tr('{minutes} мин {seconds:02} с').format(minutes=minutes, seconds=leftover)
+    return tr('{seconds} с').format(seconds=leftover)

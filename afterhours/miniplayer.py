@@ -2,6 +2,7 @@
 
 from gi.repository import Gdk, GLib, Gtk
 
+from .i18n import translate as tr
 from .bar_preferences import load_position, save_position
 from .desktop_widgets import box, button, label, set_icon
 from .visualizer import Visualizer
@@ -9,7 +10,7 @@ from .visualizer import Visualizer
 
 class MiniPlayer(Gtk.Window):
     def __init__(self, owner, player, cover_widget, disable):
-        super().__init__(application=owner.get_application(), title="Aurelin · Мини-плеер")
+        super().__init__(application=owner.get_application(), title=tr("Aurelin · Мини-плеер"))
         self.owner = owner
         self.player = player
         self.cover_widget = cover_widget
@@ -64,9 +65,9 @@ class MiniPlayer(Gtk.Window):
         self.visualizer.set_valign(Gtk.Align.CENTER)
         content.pack_start(self.visualizer, False, False, 0)
 
-        self.toggle = button("Пауза", self.player.toggle, "icon-button", "media-playback-pause-symbolic")
-        self.lock = button("Зафиксировать", self.toggle_locked, "icon-button", "changes-allow-symbolic")
-        dismiss = button("Скрыть мини-плеер", disable, "icon-button", "window-close-symbolic")
+        self.toggle = button(tr("Пауза"), self.player.toggle, "icon-button", "media-playback-pause-symbolic")
+        self.lock = button(tr("Зафиксировать"), self.toggle_locked, "icon-button", "changes-allow-symbolic")
+        dismiss = button(tr("Скрыть мини-плеер"), disable, "icon-button", "window-close-symbolic")
         for control in (self.toggle, self.lock, dismiss):
             control.set_valign(Gtk.Align.CENTER)
             control.set_can_focus(False)
@@ -74,7 +75,7 @@ class MiniPlayer(Gtk.Window):
 
         self.progress = Gtk.ProgressBar()
         self.progress.set_no_show_all(True)
-        self.progress.get_accessible().set_name("Прогресс трека")
+        self.progress.get_accessible().set_name(tr("Прогресс трека"))
         self.card.pack_start(self.progress, False, False, 0)
         self.connect("delete-event", lambda *_: (disable(), True)[1])
         self.connect("map", self.start_animation)
@@ -99,11 +100,11 @@ class MiniPlayer(Gtk.Window):
     def apply_lock(self):
         self.locked = self.owner.library.setting("mini_locked", "on") == "on"
         if self.locked:
-            set_icon(self.lock, "changes-prevent-symbolic", "Разблокировать перемещение")
-            self.handle.set_tooltip_text("Положение зафиксировано")
+            set_icon(self.lock, "changes-prevent-symbolic", tr("Разблокировать перемещение"))
+            self.handle.set_tooltip_text(tr("Положение зафиксировано"))
         else:
-            set_icon(self.lock, "changes-allow-symbolic", "Зафиксировать положение")
-            self.handle.set_tooltip_text("Перетащите мини-плеер за эту область")
+            set_icon(self.lock, "changes-allow-symbolic", tr("Зафиксировать положение"))
+            self.handle.set_tooltip_text(tr("Перетащите мини-плеер за эту область"))
 
     def begin_drag(self, _, event):
         if self.locked or event.button != 1 or self.drag is not None:
@@ -164,12 +165,12 @@ class MiniPlayer(Gtk.Window):
             self.artwork.show_all()
             self.title.set_text(track.title)
             self.title.set_tooltip_text(track.title)
-            self.artist.set_text(track.artist)
-            self.artist.set_tooltip_text(track.artist)
+            self.artist.set_text(track.display_artist)
+            self.artist.set_tooltip_text(track.display_artist)
         if self.playing != self.player.playing:
             self.playing = self.player.playing
             set_icon(self.toggle, "media-playback-pause-symbolic" if self.playing else "media-playback-start-symbolic",
-                     "Пауза" if self.playing else "Воспроизвести")
+                     tr("Пауза") if self.playing else tr("Воспроизвести"))
         self.progress.set_fraction(min(1., max(0., position / duration)) if duration else 0.)
         if not self.get_visible():
             self.show_all()

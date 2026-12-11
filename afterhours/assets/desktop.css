@@ -33,7 +33,6 @@ headerbar button:hover { color: @text; background: @hover; }
 }
 .brand { margin: 0 3px 36px; }
 .brand-name { font-size: 17px; font-weight: 800; }
-.brand-note { font-size: 10px; color: @muted; }
 .nav-caption, .table-head {
     font-size: 10px;
     font-weight: 800;
@@ -101,7 +100,6 @@ button.accent:hover, button.play:hover { background: @accent_hover; }
 .notice { color: @tint; margin: 8px 0 0; font-size: 11px; }
 
 .listing { margin-top: 17px; }
-.listing-title { padding: 1px 1px 12px; }
 .table-head { padding: 0 8px 7px; border-bottom: 1px solid @line; }
 list.tracks { background: transparent; padding-top: 4px; }
 list.tracks row {
@@ -222,3 +220,18 @@ window.mini-player { background: transparent; color: @text; }
 .bar-preview-surface { padding: 14px; border-radius: 12px; background: @ink; }
 .mini-card progressbar trough { min-height: 3px; border: 0; background: @line; }
 .mini-card progressbar progress { min-height: 3px; border: 0; background: @mint; }
+
+.collection-heading {
+    margin: 15px 21px 0;
+    border-radius: 12px 12px 0 0;
+    background-image: linear-gradient(90deg, alpha(@tint, 0.065), transparent 68%);
+}
+.collection-heading .toolbar { padding: 14px; }
+.collection-heading .page-title { font-size: 24px; font-weight: 800; }
+.collection-count { color: @muted; font-size: 11px; }
+.startup {
+    background-image: radial-gradient(ellipse at center, @wallpaper_light 0%, @surface 55%, @ink 95%);
+    color: @text;
+}
+.startup-title { color: @text; font-size: 42px; font-weight: 800; letter-spacing: 1.4px; }
+.startup-note { color: @muted; font-size: 14px; }

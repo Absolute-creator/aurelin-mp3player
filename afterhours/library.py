@@ -8,6 +8,8 @@ from pathlib import Path
 import sqlite3
 import subprocess
 
+from .i18n import translate as tr
+
 ASSETS = Path(__file__).resolve().parent / "assets"
 FORMATS = {".aac", ".aiff", ".alac", ".flac", ".m4a", ".mp3", ".oga", ".ogg", ".opus", ".wav", ".wma"}
 
@@ -36,6 +38,12 @@ class Track:
     @property
     def key(self):
         return self.path
+
+    @property
+    def display_artist(self):
+        if not self.artist or self.artist == "Неизвестный артист":
+            return tr("Неизвестный артист")
+        return self.artist
 
     @property
     def uri(self):
@@ -80,7 +88,7 @@ def inspect_track(path):
     except (ValueError, TypeError):
         duration = 0
     return Track(
-        path, tags.get("title") or Path(path).stem, tags.get("artist") or "Неизвестный артист",
+        path, tags.get("title") or Path(path).stem, tags.get("artist") or "",
         tags.get("album") or "", duration if math.isfinite(duration) and duration > 0 else 0,
     )
 
@@ -168,7 +176,7 @@ class Library:
     def save_playlist(self, name, playlist=None, icon=None):
         name = name.strip()
         if not name or len(name) > 60:
-            raise ValueError("Введите название длиной от 1 до 60 символов.")
+            raise ValueError(tr("Введите название длиной от 1 до 60 символов."))
         try:
             with self.db:
                 if playlist is None:
@@ -178,7 +186,7 @@ class Library:
                 if icon in PLAYLIST_ICONS:
                     self.db.execute("INSERT OR REPLACE INTO playlist_icons VALUES (?, ?)", (playlist, icon))
         except sqlite3.IntegrityError as error:
-            raise ValueError("Плейлист с таким названием уже есть.") from error
+            raise ValueError(tr("Плейлист с таким названием уже есть.")) from error
         return playlist
 
     def delete_playlist(self, playlist):
@@ -276,5 +284,5 @@ def filtered(tracks, favorites, view, query=""):
     return [
         track for track in tracks
         if (view != "favorites" or track.path in favorites)
-        and all(word in f"{track.title} {track.artist} {track.album}".casefold() for word in words)
+        and all(word in f"{track.title} {track.display_artist} {track.album}".casefold() for word in words)
     ]
